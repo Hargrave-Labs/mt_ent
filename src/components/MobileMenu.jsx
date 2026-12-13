@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion as Motion, useReducedMotion } from 'framer-motion';
 
 // Phone navigation, shot like the site's intro: the studio floods out of the menu icon (a circular
 // light wipe from the top right), the viewfinder brackets settle on the frame, and the links rise in
-// as numbered shots. Closing plays it backwards and the light pulls back into the icon.
+// as numbered shots. Closing plays it backwards: the X turns back into the burger as the light pulls back into the icon.
 
 const EASE = [0.76, 0, 0.24, 1];   // in-out, the same weight as the hero's power3.inOut
 const OUT = [0.16, 1, 0.3, 1];     // the site's expo-out
@@ -54,6 +54,13 @@ export default function MobileMenu({ links, onNavigate }) {
     const reduce = useReducedMotion();
     const v = (variants) => (reduce ? still : variants);
 
+    // Every way out uncrosses the X back into the burger while the light pulls back into it. The X lives in
+    // the exiting sheet, which React no longer re-renders, so the class goes straight onto its node.
+    const close = useCallback(() => {
+        closeBtn.current?.querySelector('.menu-icon')?.classList.add('is-closing');
+        setOpen(false);
+    }, []);
+
     // the page stays put behind the menu; Esc closes; the menu folds away if the phone turns wide
     useEffect(() => {
         if (!open) return;
@@ -61,9 +68,9 @@ export default function MobileMenu({ links, onNavigate }) {
         window.lenis?.stop();
         html.classList.add('menu-open');
         closeBtn.current?.focus({ preventScroll: true });
-        const key = (e) => e.key === 'Escape' && setOpen(false);
+        const key = (e) => e.key === 'Escape' && close();
         const wide = matchMedia('(min-width: 769px)');
-        const onWide = (e) => e.matches && setOpen(false);
+        const onWide = (e) => e.matches && close();
         addEventListener('keydown', key);
         wide.addEventListener('change', onWide);
         return () => {
@@ -72,12 +79,12 @@ export default function MobileMenu({ links, onNavigate }) {
             html.classList.remove('menu-open');
             window.lenis?.start();
         };
-    }, [open]);
+    }, [open, close]);
 
     const go = (e, target) => {
         e.preventDefault();
         pending.current = target; // scroll once the menu has gone, so the page is unlocked and visible
-        setOpen(false);
+        close();
     };
 
     const done = () => {
@@ -126,7 +133,7 @@ export default function MobileMenu({ links, onNavigate }) {
 
                             <div className="mm-top">
                                 <Motion.span className="mm-brand" variants={v(fade)}>MT Entertainment</Motion.span>
-                                <button ref={closeBtn} type="button" className="menu-toggle mm-close" aria-label="Close menu" onClick={() => setOpen(false)}>
+                                <button ref={closeBtn} type="button" className="menu-toggle mm-close" aria-label="Close menu" onClick={close}>
                                     <MenuIcon open />
                                 </button>
                             </div>

@@ -500,35 +500,6 @@ html.hash-jump-pending .reveal-footer {
   opacity: 0;
 }
 
-/* autofocus reticle: only seen in the dark, while a slow connection holds the lights */
-.vf-af {
-  --b: 12px;
-  position: absolute;
-  left: 50%;
-  top: var(--c);
-  width: calc(var(--s) * 0.5);
-  height: calc(var(--s) * 0.36);
-  margin: calc(var(--s) * -0.18) 0 0 calc(var(--s) * -0.25); /* centred without a transform: gsap scales it */
-  color: #fff;
-  opacity: 0;
-  visibility: hidden;
-}
-
-.vf-af .scope i {
-  border-width: 1px;
-}
-
-.vf-af-dot {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 4px;
-  height: 4px;
-  margin: -2px 0 0 -2px;
-  border-radius: 50%;
-  background: currentColor;
-}
-
 .vf-focus {
   position: absolute;
   left: 50%;
@@ -727,6 +698,20 @@ html.hash-jump-pending .reveal-footer {
 .menu-icon.is-open i { animation: menu-cross 0.4s cubic-bezier(0.76, 0, 0.24, 1) 0.15s both; }
 .menu-icon.is-open i:nth-child(2) { animation-name: menu-cross-b; }
 
+/* closing: the X turns back into the burger as the light pulls back (the sheet's exit is 0.45s) */
+.menu-icon.is-open.is-closing i { animation: menu-uncross 0.38s cubic-bezier(0.76, 0, 0.24, 1) both; }
+.menu-icon.is-open.is-closing i:nth-child(2) { animation-name: menu-uncross-b; }
+
+@keyframes menu-uncross {
+  from { top: calc(50% - 0.75px); width: 100%; transform: rotate(45deg); }
+  to { top: 0; width: 100%; transform: none; }
+}
+
+@keyframes menu-uncross-b {
+  from { top: calc(50% - 0.75px); width: 100%; transform: rotate(-45deg); }
+  to { top: calc(100% - 1.5px); width: 62%; transform: none; }
+}
+
 @keyframes menu-cross {
   from { top: 0; width: 100%; transform: none; }
   to { top: calc(50% - 0.75px); width: 100%; transform: rotate(45deg); }
@@ -878,7 +863,8 @@ html.menu-open body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .menu-icon.is-open i { animation-duration: 0.01s; animation-delay: 0s; }
+  .menu-icon.is-open i,
+  .menu-icon.is-open.is-closing i { animation-duration: 0.01s; animation-delay: 0s; }
 }
 
 /* =========================================

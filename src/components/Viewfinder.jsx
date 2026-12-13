@@ -12,10 +12,9 @@ gsap.registerPlugin(ScrollTrigger);
 // velocity bends and RGB-splits the frames; the hero pins so scrolling slides the strip first.
 // Milan's twist: his softboxes light it. Each LED flicker flashes the frames, the wipe floods them.
 //
-// Slow networks: every frame starts as its blurred preview (it comes with the list, no request), so the
-// flicker always has pictures to catch. Each photo then "develops" in: it pulls focus out of the blur,
-// in order from the centre out, whatever order the network delivers them. While the studio waits in
-// the dark for the photos, a focus reticle hunts in the centre, and locks when the lights come up.
+// Slow networks: the intro never waits. Every frame starts as its blurred preview (it comes with the list,
+// no request), so the flicker always has pictures to catch. Each photo then "develops" in when it lands:
+// it pulls focus out of the blur, in order from the centre out, whatever order the network delivers them.
 
 // three.js starts downloading with the page, beside the photos, not after the shot list arrives
 const glModule = import('./viewfinderGL');
@@ -146,44 +145,6 @@ export default function Viewfinder({ onCreate }) {
     let catching = null;
     const stopCatching = () => { if (catching) gsap.ticker.remove(catching); catching = null; };
 
-    // Waiting in the dark for the photos: past a beat, a focus reticle hunts in the centre, a lens searching,
-    // and locks as the softboxes fire. A fast connection never sees it.
-    const af = el.querySelector('.vf-af');
-    let hunt = null;
-    const huntTimer = window.__mtHeroLit || window.__mtHeroDark ? 0 : setTimeout(() => {
-      if (window.__mtHeroDark || window.__mtHeroLit) return;
-      ctx.add(() => {
-        gsap.set(af, { visibility: 'visible' });
-        gsap.fromTo(af, { opacity: 0 }, { opacity: 0.8, duration: 0.7, ease: 'power2.out' });
-        if (still) {
-          hunt = gsap.to(af, { opacity: 0.35, duration: 1.4, yoyo: true, repeat: -1, ease: 'sine.inOut', delay: 0.7 });
-          return;
-        }
-        // overshoot, undershoot, settle, doubt: the rhythm of contrast-detect autofocus
-        hunt = gsap.timeline({ repeat: -1, repeatDelay: 0.35 })
-          .to(af, { scale: 1.12, duration: 0.5, ease: 'sine.inOut' })
-          .to(af, { scale: 0.93, duration: 0.65, ease: 'sine.inOut' })
-          .to(af, { scale: 1.04, duration: 0.4, ease: 'sine.inOut' })
-          .to(af, { scale: 0.985, duration: 0.3, ease: 'sine.inOut' })
-          .to(af, { scale: 1, duration: 0.25, ease: 'sine.out' });
-      });
-    }, 1100);
-    // the lights are coming up: snap into focus, confirm, and get out of the way
-    const lock = () => {
-      clearTimeout(huntTimer);
-      if (!hunt) return;
-      hunt.kill();
-      hunt = null;
-      ctx.add(() => {
-        gsap.killTweensOf(af);
-        gsap.timeline()
-          .to(af, { scale: 1, opacity: 1, duration: 0.14, ease: 'power3.out' })
-          .to(af, { opacity: 0, scale: 0.97, duration: 0.45, ease: 'power2.in' }, '+=0.15')
-          .set(af, { visibility: 'hidden' });
-      });
-    };
-    addEventListener('mt:hero-dark', lock, { once: true });
-    addEventListener('mt:hero-lit', lock, { once: true });
 
     // the softboxes have started flickering: the letters show only where their light falls
     const onDark = () => {
@@ -233,9 +194,6 @@ export default function Viewfinder({ onCreate }) {
     return () => {
       removeEventListener('mt:hero-dark', onDark);
       removeEventListener('mt:hero-lit', onLit);
-      removeEventListener('mt:hero-dark', lock);
-      removeEventListener('mt:hero-lit', lock);
-      clearTimeout(huntTimer);
       stopCatching();
       ctx.revert();
     };
@@ -284,37 +242,29 @@ export default function Viewfinder({ onCreate }) {
       const it = byThumb.get(src) || {};
       groups.set(src, {
         src, lis: [li], it, bg: hexRGB(it.bg),
-        lq: null, lqSettled: !it.lqip, // no preview: the frame is a slate of its dominant colour
+        lq: null, // no preview: the frame is a slate of its dominant colour
         full: null, settled: false, onGpu: false, developed: false, dist: Infinity,
         u: null, // its uniforms, once WebGL is up
       });
     });
 
-    // The frames that matter: on screen at rest (the flicker shows them; the studio waits for these), then
-    // where the roll lands (seen a second or two later). They load first; the rest follow in the order the
-    // roll passes them.
+    // Load order: the frames on screen at rest (the flicker shows them), then where the roll lands (seen a
+    // second or two later), then the rest in the order the roll passes them.
     const seen = (P, pad) => lis
       .filter((_, i) => { const c = L.cards[i], left = c.x - P, m = pad * c.w; return left < innerWidth + m && left + c.w > -m; })
       .map((li) => li.dataset.src);
     const atRest = seen(s.pos, 0);
     const landing = still ? [] : seen(s.half * 0.5, 1); // a card of margin: the magnetic pull shifts it
-    const heroSet = [...new Set(atRest)].map((src) => groups.get(src));
     // already lit (a repeat visit): the strip rolls straight on, so where it lands comes first
     const first = window.__mtHeroLit ? [...landing, ...atRest] : [...atRest, ...landing];
     const order = [...new Set([...first, ...lis.map((li) => li.dataset.src)])].map((src) => groups.get(src));
 
-    // Hero holds the lights in the dark for these: previews (so the flicker has pictures to catch),
-    // then the photos themselves (a failed one counts: its preview stands in)
+    // Hero holds the lights (up to 1.8s) for the frames on screen at rest; a failed one counts, its preview stands in
+    const heroSet = [...new Set(atRest)].map((src) => groups.get(src));
     const checkReady = () => {
-      if (dead) return;
-      if (!window.__mtStripPlaceholders && heroSet.every((g) => g.lqSettled)) {
-        window.__mtStripPlaceholders = true;
-        dispatchEvent(new Event('mt:strip-placeholders'));
-      }
-      if (!window.__mtStripReady && heroSet.every((g) => g.settled)) {
-        window.__mtStripReady = true;
-        dispatchEvent(new Event('mt:strip-ready'));
-      }
+      if (dead || window.__mtStripReady || !heroSet.every((g) => g.settled)) return;
+      window.__mtStripReady = true;
+      dispatchEvent(new Event('mt:strip-ready'));
     };
 
     // no WebGL (yet): the <img>s show, over a blurred preview in CSS
@@ -358,9 +308,8 @@ export default function Viewfinder({ onCreate }) {
       loadImage(g.it.lqip).then(
         (img) => { if (dead) return; g.lq = img; attachLq(g); },
         () => {},
-      ).finally(() => { if (dead) return; g.lqSettled = true; checkReady(); });
+      );
     });
-    checkReady();
 
     // a few at a time, so on a thin connection the frames that show finish first instead of all crawling
     let nextLoad = 0;
@@ -618,7 +567,6 @@ export default function Viewfinder({ onCreate }) {
     return () => {
       dead = true;
       window.__mtStripReady = false;
-      window.__mtStripPlaceholders = false;
       gsap.ticker.remove(tick);
       s.glide?.kill();
       io.disconnect();
@@ -679,12 +627,6 @@ export default function Viewfinder({ onCreate }) {
             );
           })}
         </ul>
-      </div>
-
-      {/* autofocus reticle: hunts in the dark while the photos load, locks as the lights come up */}
-      <div className="vf-af" aria-hidden="true">
-        <div className="scope"><i /><i /><i /><i /></div>
-        <span className="vf-af-dot" />
       </div>
 
       {/* centre focus brackets + crosshair */}
