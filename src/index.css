@@ -1582,11 +1582,10 @@ html.menu-open body {
     display: none;
   }
 
-  /* phones: the softboxes would sit on the logo, and the phone intro already skips them;
-     visibility (not opacity) so the repeat-visit gsap.set can't bring them back */
-  .studio-light {
-    visibility: hidden;
-  }
+  /* phones: smaller softboxes, hung below the header row so they light the strip without covering
+     the logo or the menu icon */
+  .studio-light.left { top: 16px; left: -62px; transform: rotate(-35deg) scale(0.46); }
+  .studio-light.right { top: 16px; right: -62px; transform: rotate(35deg) scale(0.46); }
 
   .footer-spacer {
     height: 100vh;

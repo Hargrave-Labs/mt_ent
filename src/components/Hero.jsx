@@ -73,21 +73,7 @@ const Hero = () => {
                     onComplete: () => sessionStorage.setItem('mt_intro_played', 'true')
                 });
 
-                const isMobile = window.innerWidth < 768;
-
-                if (isMobile) {
-                    // Simplified mobile intro — skip flicker, just fade in
-                    tl.set('.studio-light', { opacity: 0 })
-                      .set('.light-wipe', { opacity: 0 })
-                      .to(document.querySelector('.home-content'), { backgroundColor: 'var(--bg-light)', duration: 0.3 }, 0)
-                      .to('.light-theme-bg', { opacity: 1, duration: 0.3 }, 0)
-                      .set('.light-theme-bg', { position: 'absolute' })
-                      .set(document.querySelector('.void-bg'), { opacity: 0 })
-                      .to('.light-beam', { opacity: 0.02, mixBlendMode: 'normal', duration: 0.3 }, 0)
-                      .to('.header', { opacity: 1, y: 0, duration: 0.8, ease: "expo.out" }, 0.1)
-                      .call(lightsOn, null, 0.1)
-                      .to(document.querySelector('.reveal-footer'), { opacity: 1, duration: 0.4 });
-                } else {
+                // phones get the same studio intro as desktop: flicker, then the wipe
 
                 tl.to('.studio-light', { opacity: 0.4, duration: 0.6, ease: "power2.inOut" });
 
@@ -148,7 +134,6 @@ const Hero = () => {
                 // the flicker already flashed the frames (Viewfinder reads the beams); the flood rolls the film
                 tl.call(lightsOn, null, "wipeStart+=0.6")
                     .to('.header', { opacity: 1, y: 0, duration: 1.4, ease: "expo.out" }, "wipeStart+=1.2");
-                } // end else (desktop)
             }
 
             // 4. Parallax Hero Background Interactions
