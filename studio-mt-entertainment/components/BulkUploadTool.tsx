@@ -10,8 +10,13 @@ import {
   Flex,
   Box,
   Badge,
+  Button,
+  TextInput,
 } from '@sanity/ui'
-import { UploadIcon } from '@sanity/icons'
+import { UploadIcon, AddIcon } from '@sanity/icons'
+import { tagSlug } from '../lib/tagSlug'
+
+type Tag = { _id: string; title: string }
 
 export function BulkUploadTool() {
   const client = useClient({ apiVersion: '2023-01-01' })
@@ -19,6 +24,9 @@ export function BulkUploadTool() {
   const [eventAlbumId, setEventAlbumId] = useState('')
   const [eventAlbums, setEventAlbums] = useState<{ _id: string; title: string }[]>([])
   const [isDragging, setIsDragging] = useState(false)
+  const [allTags, setAllTags] = useState<Tag[]>([])
+  const [tagIds, setTagIds] = useState<string[]>([])
+  const [newTag, setNewTag] = useState('')
   const [uploads, setUploads] = useState<{ file: File; status: 'pending' | 'uploading' | 'complete' | 'error'; error?: string }[]>([])
 
   const categories = ['Photography', 'Videography', 'Cinematography', 'Event Media']
@@ -42,6 +50,43 @@ export function BulkUploadTool() {
       })
       .catch(console.error)
   }, [category, client])
+
+  // load published tags, and reload when one is added, renamed or deleted elsewhere in Studio
+  useEffect(() => {
+    const load = () =>
+      client
+        .fetch<Tag[]>(`*[_type == "tag" && !(_id in path("drafts.**"))] | order(title asc) { _id, title }`)
+        .then((tags) => {
+          setAllTags(tags)
+          setTagIds((ids) => ids.filter((id) => tags.some((t) => t._id === id)))
+        })
+        .catch(console.error)
+    load()
+    const sub = client
+      .listen(`*[_type == "tag"]`, {}, { visibility: 'query', includeResult: false })
+      .subscribe({ next: load, error: console.error })
+    return () => sub.unsubscribe()
+  }, [client])
+
+  const toggleTag = (id: string) => setTagIds((ids) => (ids.includes(id) ? ids.filter((t) => t !== id) : [...ids, id]))
+
+  // a custom tag made here is a normal tag document: it shows up in Studio and in the website filter
+  const addTag = async () => {
+    const title = newTag.trim()
+    const slug = tagSlug(title)
+    if (!slug) return // e.g. only punctuation: no usable link name
+    let tag: Tag
+    try {
+      tag = allTags.find((t) => t.title.toLowerCase() === title.toLowerCase())
+        ?? await client.createIfNotExists<Tag>({ _id: `tag-${slug}`, _type: 'tag', title, slug: { _type: 'slug', current: slug } })
+    } catch (err) {
+      console.error(err)
+      return
+    }
+    setAllTags((tags) => (tags.some((t) => t._id === tag._id) ? tags : [...tags, tag].sort((a, b) => a.title.localeCompare(b.title))))
+    setTagIds((ids) => (ids.includes(tag._id) ? ids : [...ids, tag._id]))
+    setNewTag('')
+  }
 
   const handleDragOver = useCallback((e: React.DragEvent) => {
     e.preventDefault()
@@ -81,6 +126,10 @@ export function BulkUploadTool() {
             : { image: { _type: 'image', asset: { _type: 'reference', _ref: asset._id } } })
         }
 
+        if (tagIds.length) {
+          documentPayload.tags = tagIds.map((id) => ({ _type: 'reference', _ref: id, _key: id }))
+        }
+
         // Add event album reference for Event Media items
         if (category === 'Event Media' && eventAlbumId) {
           documentPayload.eventAlbum = {
@@ -96,7 +145,7 @@ export function BulkUploadTool() {
         setUploads(prev => prev.map(u => u.file === item.file ? { ...u, status: 'error', error: err.message } : u))
       }
     }
-  }, [category, eventAlbumId, client])
+  }, [category, eventAlbumId, tagIds, client])
 
   const handleDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault()
@@ -122,7 +171,7 @@ export function BulkUploadTool() {
     <Container width={1} padding={4}>
       <Stack space={4}>
         <Heading as="h1">Bulk Upload Gallery Items</Heading>
-        <Text muted>Select a category and drop images or videos below to instantly create gallery items.</Text>
+        <Text muted>Select a category and tags, then drop images or videos below to instantly create gallery items.</Text>
 
         <Card padding={4} radius={2} shadow={1}>
           <Stack space={4}>
@@ -149,6 +198,31 @@ export function BulkUploadTool() {
                 )}
               </Box>
             )}
+
+            <Box>
+              <Text weight="semibold" size={1} style={{ marginBottom: '8px' }}>Tags (optional)</Text>
+              <Text muted size={1}>Added to every file you drop below. Visitors can filter the gallery by them.</Text>
+              <Flex wrap="wrap" gap={2} marginTop={3}>
+                {allTags.map((t) => {
+                  const on = tagIds.includes(t._id)
+                  return (
+                    <Button key={t._id} text={t.title} fontSize={1} padding={2} mode={on ? 'default' : 'ghost'} tone={on ? 'primary' : 'default'} aria-pressed={on} onClick={() => toggleTag(t._id)} />
+                  )
+                })}
+              </Flex>
+              <Flex gap={2} marginTop={3}>
+                <Box flex={1}>
+                  <TextInput
+                    fontSize={1}
+                    placeholder="New tag, e.g. Mehndi"
+                    value={newTag}
+                    onChange={(e) => setNewTag(e.currentTarget.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') addTag() }}
+                  />
+                </Box>
+                <Button icon={AddIcon} text="Add tag" fontSize={1} mode="ghost" disabled={!tagSlug(newTag)} onClick={addTag} />
+              </Flex>
+            </Box>
 
             <Card
               padding={5}
