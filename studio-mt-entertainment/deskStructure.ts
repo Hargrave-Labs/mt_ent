@@ -67,5 +67,6 @@ export const myStructure = (S: StructureBuilder, context: any) =>
             ])
         ),
       S.divider(),
+      S.documentTypeListItem('tag').title('Tags'),
       S.documentTypeListItem('galleryItem').title('All Gallery Items (Raw List)'),
     ])

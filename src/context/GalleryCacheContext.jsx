@@ -9,6 +9,8 @@ const GalleryCacheContext = createContext();
 
 export const useGalleryCache = () => useContext(GalleryCacheContext);
 
+const galleryKey = (category, tagId) => (tagId ? `${category}|${tagId}` : category);
+
 export const GalleryCacheProvider = ({ children }) => {
     // Cache structure:
     // {
@@ -21,15 +23,17 @@ export const GalleryCacheProvider = ({ children }) => {
     // Track categories currently being fetched so we don't trigger simultaneous redundant loaders
     const fetchingStates = useRef({});
 
-    const fetchMore = useCallback(async (category) => {
+    // tagId filters to one tag; each category + tag pair pages and caches on its own
+    const fetchMore = useCallback(async (category, tagId = '') => {
+        const key = galleryKey(category, tagId);
         // Prevent concurrent fetching for the exact same block of items
-        if (fetchingStates.current[category]) return;
+        if (fetchingStates.current[key]) return;
         
-        const cachedData = cache[category] || { items: [], hasMore: true };
+        const cachedData = cache[key] || { items: [], hasMore: true };
         
         if (!cachedData.hasMore) return;
 
-        fetchingStates.current[category] = true;
+        fetchingStates.current[key] = true;
 
         const currentCount = cachedData.items.length;
         const limitSize = 15; // The number of items to fetch per 'page'
@@ -37,7 +41,7 @@ export const GalleryCacheProvider = ({ children }) => {
         try {
             // Only pull native galleryItem entries, sorted newest-first
             // We slice the exact portion of the paginated list we want [start...end]
-            const query = `*[_type == "galleryItem" && category == $category] | order(orderRank asc, _createdAt desc) [$start...$end] {
+            const query = `*[_type == "galleryItem" && category == $category && ($tagId == "" || references($tagId))] | order(orderRank asc, _createdAt desc) [$start...$end] {
                 _id,
                 _type,
                 title,
@@ -65,6 +69,7 @@ export const GalleryCacheProvider = ({ children }) => {
 
             const params = {
                 category,
+                tagId,
                 start: currentCount,
                 end: currentCount + limitSize
             };
@@ -73,8 +78,8 @@ export const GalleryCacheProvider = ({ children }) => {
 
             setCache(prev => ({
                 ...prev,
-                [category]: {
-                    items: [...(prev[category]?.items || []), ...data],
+                [key]: {
+                    items: [...(prev[key]?.items || []), ...data],
                     // If we get fewer items back than we requested, we've hit the exact end of the list
                     hasMore: data.length === limitSize
                 }
@@ -84,12 +89,12 @@ export const GalleryCacheProvider = ({ children }) => {
             console.error(`Failed to fetch gallery items for ${category}:`, error);
             // On hard fail, assume there is theoretically more to grab later rather than disabling
         } finally {
-            fetchingStates.current[category] = false;
+            fetchingStates.current[key] = false;
         }
     }, [cache]);
 
     return (
-        <GalleryCacheContext.Provider value={{ cache, fetchMore }}>
+        <GalleryCacheContext.Provider value={{ cache, fetchMore, getEntry: (category, tagId = '') => cache[galleryKey(category, tagId)] }}>
             {children}
         </GalleryCacheContext.Provider>
     );

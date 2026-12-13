@@ -56,6 +56,14 @@ export default defineType({
             initialValue: 'image',
         }),
         defineField({
+            name: 'tags',
+            title: 'Tags',
+            description: 'What the shoot was, e.g. Engagement or Birthday. Visitors can filter the gallery by these. Pick existing tags or create a new one.',
+            type: 'array',
+            of: [{ type: 'reference', to: [{ type: 'tag' }] }],
+            validation: (Rule) => Rule.unique(),
+        }),
+        defineField({
             name: 'image',
             title: 'Image',
             type: 'image',
