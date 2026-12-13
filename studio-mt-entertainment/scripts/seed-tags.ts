@@ -1,5 +1,5 @@
 import { getCliClient } from 'sanity/cli'
-import { tagSlug } from '../schemaTypes/tag'
+import { tagSlug } from '../lib/tagSlug'
 
 // Starter tags. Run once from this folder: npm run seed-tags
 // Safe to re-run: fixed ids + createIfNotExists, so it never overwrites a tag Milan has renamed.

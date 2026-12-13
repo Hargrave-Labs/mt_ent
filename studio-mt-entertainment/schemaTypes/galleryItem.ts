@@ -58,7 +58,7 @@ export default defineType({
         defineField({
             name: 'tags',
             title: 'Tags',
-            description: 'What the shoot was, e.g. Engagement or Birthday. Visitors can filter the gallery by these. Pick existing tags or create a new one.',
+            description: 'What the shoot was, e.g. Engagement or Birthday. Visitors can filter the Photography and Videography pages by these. Pick an existing tag, or choose "Create new" to add one (publish the new tag too).',
             type: 'array',
             of: [{ type: 'reference', to: [{ type: 'tag' }] }],
             validation: (Rule) => Rule.unique(),
@@ -111,13 +111,20 @@ export default defineType({
             title: 'title',
             subtitle: 'category',
             media: 'image',
+            thumb: 'videoThumbnail',
+            tag0: 'tags.0.title',
+            tag1: 'tags.1.title',
+            tag2: 'tags.2.title',
+            tag3: 'tags.3.title',
         },
         prepare(selection) {
-            const { title, subtitle, media } = selection
+            const { title, subtitle, media, thumb, tag0, tag1, tag2, tag3 } = selection
+            // tags in the list so Milan can see what is tagged without opening each item
+            const tags = [tag0, tag1, tag2].filter(Boolean).join(', ') + (tag3 ? ', …' : '')
             return {
                 title: title || 'Untitled Gallery Item',
-                subtitle: subtitle,
-                media: media,
+                subtitle: tags ? `${subtitle} · ${tags}` : subtitle,
+                media: media || thumb,
             }
         }
     }

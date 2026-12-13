@@ -14,7 +14,7 @@ import {
   TextInput,
 } from '@sanity/ui'
 import { UploadIcon, AddIcon } from '@sanity/icons'
-import { tagSlug } from '../schemaTypes/tag'
+import { tagSlug } from '../lib/tagSlug'
 
 type Tag = { _id: string; title: string }
 
@@ -51,8 +51,21 @@ export function BulkUploadTool() {
       .catch(console.error)
   }, [category, client])
 
+  // load published tags, and reload when one is added, renamed or deleted elsewhere in Studio
   useEffect(() => {
-    client.fetch<Tag[]>(`*[_type == "tag"] | order(title asc) { _id, title }`).then(setAllTags).catch(console.error)
+    const load = () =>
+      client
+        .fetch<Tag[]>(`*[_type == "tag" && !(_id in path("drafts.**"))] | order(title asc) { _id, title }`)
+        .then((tags) => {
+          setAllTags(tags)
+          setTagIds((ids) => ids.filter((id) => tags.some((t) => t._id === id)))
+        })
+        .catch(console.error)
+    load()
+    const sub = client
+      .listen(`*[_type == "tag"]`, {}, { visibility: 'query', includeResult: false })
+      .subscribe({ next: load, error: console.error })
+    return () => sub.unsubscribe()
   }, [client])
 
   const toggleTag = (id: string) => setTagIds((ids) => (ids.includes(id) ? ids.filter((t) => t !== id) : [...ids, id]))

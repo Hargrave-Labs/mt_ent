@@ -1,11 +1,12 @@
 import { defineField, defineType } from 'sanity'
 import { TagIcon } from '@sanity/icons'
+import { AutoSlugInput } from '../components/AutoSlugInput'
 
-// "Pre-wedding Shoot" -> "pre-wedding-shoot"; shared by Bulk Upload and the seed script
-export const tagSlug = (title: string) => title.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+export { tagSlug } from '../lib/tagSlug'
 
-// A tag is its own document so Milan can add new ones (here, from a gallery item, or in Bulk Upload)
-// and rename one everywhere at once. The starter set comes from scripts/seed-tags.ts.
+// A tag is its own document so Milan can add new ones (from the Tags list, from a gallery item,
+// or in Bulk Upload) and rename one everywhere at once. The starter set comes from scripts/seed-tags.ts.
+// Remember to Publish a new tag: the website only shows published tags.
 export default defineType({
     name: 'tag',
     title: 'Tag',
@@ -16,15 +17,25 @@ export default defineType({
             name: 'title',
             title: 'Name',
             type: 'string',
-            validation: (Rule) => Rule.required(),
+            description: 'Shown on the website filter button, e.g. "Engagement".',
+            validation: (Rule) => Rule.required().max(40),
         }),
         defineField({
             name: 'slug',
-            title: 'Slug',
+            title: 'Link name',
             type: 'slug',
-            description: 'Used in the website filter link. Click Generate to make it from the name.',
+            description: 'Fills itself in from the name and is used in the filter link (…/photography?tag=engagement). Changing it breaks links people have already shared.',
             options: { source: 'title', maxLength: 64 },
+            components: { input: AutoSlugInput },
+            validation: (Rule) => Rule.required(),
         }),
     ],
+    preview: {
+        select: { title: 'title', slug: 'slug.current' },
+        prepare: ({ title, slug }) => ({
+            title: title || 'Untitled tag',
+            subtitle: slug ? `?tag=${slug}` : 'No link name yet',
+        }),
+    },
     orderings: [{ title: 'Name', name: 'titleAsc', by: [{ field: 'title', direction: 'asc' }] }],
 })
