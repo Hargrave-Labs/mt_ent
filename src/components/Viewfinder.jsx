@@ -37,12 +37,6 @@ const shots = client
 
 const thumb = (src) => `${src}?h=720&q=75&fit=max&auto=format&fm=jpg`;
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-// which intro plays: ?intro=lights|flight picks one for the rest of the visit (default lights)
-const introStyle = () => {
-  const q = new URLSearchParams(location.search).get('intro');
-  if (q === 'lights' || q === 'flight') sessionStorage.setItem('mt_intro_style', q);
-  return sessionStorage.getItem('mt_intro_style') === 'flight' ? 'flight' : 'lights';
-};
 const canHover = () => matchMedia('(hover: hover)').matches; // touch screens: no sticky hover focus
 // Touch screens scroll the page normally: no pin, and a vertical swipe never moves the strip. Only a
 // sideways swipe or the idle glide does. Mouse and trackpad keep the scroll-driven strip.
@@ -132,38 +126,21 @@ export default function Viewfinder({ onCreate }) {
       if (!touchOnly()) ScrollTrigger.create({ trigger: host, start: 'top top', end: '+=70%', pin: true, anticipatePin: 1, refreshPriority: 1 });
     }, el);
 
-    // Two intros to compare (/intro?intro=lights or /intro?intro=flight; lights is the default):
-    //  lights: M and T wait in their corners in the dark, and each softbox catches its own letter as it
-    //          flickers. The flood then lands everything in one move.
-    //  flight: "MT" glows in the middle while the lights flicker, and splits to the corners on the flood.
-    const style = introStyle();
+    // M and T wait in their corners in the dark, and each softbox catches its own letter as it flickers.
+    // The flood then lands everything in one move.
     const letters = [...el.querySelectorAll('[data-letter]')];
     const beams = ['left', 'right'].map((side) => host.querySelector(`.studio-light.${side} .light-beam`));
-    let catching = null, home = null;
+    let catching = null;
     const stopCatching = () => { if (catching) gsap.ticker.remove(catching); catching = null; };
 
     // the softboxes have started flickering: the letters show only where their light falls
     const onDark = () => {
       if (still || catching || window.__mtHeroLit) return;
-      ctx.add(() => {
-        if (style === 'flight') {
-          // side by side as "MT" in the middle of the screen
-          const rs = letters.map((l) => l.getBoundingClientRect());
-          const total = rs.reduce((w, r) => w + r.width * 0.9, 0);
-          let x = innerWidth / 2 - total / 2;
-          home = rs.map((r) => {
-            const cx = x + r.width * 0.45;
-            x += r.width * 0.9;
-            return { x: cx - (r.left + r.width / 2), y: innerHeight / 2 - (r.top + r.height / 2) };
-          });
-          letters.forEach((l, i) => gsap.set(l, home[i]));
-        }
-        gsap.set(letters, { color: '#ffffff', opacity: 0 });
-      });
+      ctx.add(() => gsap.set(letters, { color: '#ffffff', opacity: 0 }));
       catching = () => {
         const L = +beams[0]?.style.opacity || 0, R = +beams[1]?.style.opacity || 0;
         letters.forEach((l, i) => {
-          const b = style === 'flight' ? Math.max(L, R) : (i ? R : L);
+          const b = i ? R : L;
           l.style.opacity = Math.min(1, b * 1.15);
           l.style.textShadow = `0 0 ${16 + b * 28}px rgba(255,255,255,${(b * 0.45).toFixed(3)})`;
         });
@@ -186,17 +163,8 @@ export default function Viewfinder({ onCreate }) {
         } else {
           tl.fromTo(letters, { opacity: 0, yPercent: 40 }, { opacity: 1, yPercent: 0, stagger: 0.06, duration: 0.6, ease: 'power3.out' }, 0);
         }
-        if (style === 'flight') {
-          if (!home) { // missed the dark (e.g. the flicker ran before mount): start from the middle anyway
-            const rs = letters.map((l) => l.getBoundingClientRect());
-            const total = rs.reduce((w, r) => w + r.width * 0.9, 0);
-            let x = innerWidth / 2 - total / 2;
-            home = rs.map((r) => { const cx = x + r.width * 0.45; x += r.width * 0.9; return { x: cx - (r.left + r.width / 2), y: innerHeight / 2 - (r.top + r.height / 2) }; });
-          }
-          letters.forEach((l, i) => tl.fromTo(l, home[i], { x: 0, y: 0, duration: 0.7, ease: 'power3.inOut' }, 0));
-        }
         tl.fromTo('[data-scope]', { scale: 1.08, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.7, ease: 'power3.out' }, 0.1);
-        tl.fromTo('[data-chrome]', { opacity: 0, y: 10 }, { opacity: 1, y: 0, stagger: 0.05, duration: 0.5, ease: 'power3.out' }, style === 'flight' ? 0.25 : 0.15);
+        tl.fromTo('[data-chrome]', { opacity: 0, y: 10 }, { opacity: 1, y: 0, stagger: 0.05, duration: 0.5, ease: 'power3.out' }, 0.15);
       });
     };
     const onLit = (e) => intro(e.detail?.instant);

@@ -409,6 +409,11 @@ html.hash-jump-pending .reveal-footer {
   font-size: clamp(3.6rem, 10.5vw, 10rem);
   line-height: 0.75;
   letter-spacing: -0.02em;
+  /* the tight line box is smaller than the italic glyphs (the T's swash rises above it). While the
+     intro fades them, Safari paints each letter on its own layer cut to that box, so pad the box out
+     to hold the whole glyph; the matching negative margin keeps the letter exactly where it was */
+  padding: 0.3em 0.2em 0.1em;
+  margin: -0.3em -0.2em -0.1em;
 }
 
 .vf-letter--l { left: 2.2%; }
