@@ -664,7 +664,7 @@ html.hash-jump-pending .reveal-footer {
 .menu-icon i:nth-child(2) { top: calc(100% - 1.5px); width: 62%; }
 
 /* the close icon arrives as the burger and crosses as the light lands */
-.menu-icon.is-open i { animation: menu-cross 0.55s cubic-bezier(0.76, 0, 0.24, 1) 0.3s both; }
+.menu-icon.is-open i { animation: menu-cross 0.4s cubic-bezier(0.76, 0, 0.24, 1) 0.15s both; }
 .menu-icon.is-open i:nth-child(2) { animation-name: menu-cross-b; }
 
 @keyframes menu-cross {

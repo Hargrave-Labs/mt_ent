@@ -16,24 +16,24 @@ const iris = () => {
 };
 
 const sheet = {
-    closed: ({ x, y }) => ({ clipPath: `circle(0px at ${x}px ${y}px)`, transition: { duration: 0.7, ease: EASE, when: 'afterChildren', staggerChildren: 0.035, staggerDirection: -1 } }),
-    open: ({ x, y, r }) => ({ clipPath: `circle(${r}px at ${x}px ${y}px)`, transition: { duration: 0.85, ease: EASE, delayChildren: 0.25, staggerChildren: 0.07 } }), // the links rise as the light lands
+    closed: ({ x, y }) => ({ clipPath: `circle(0px at ${x}px ${y}px)`, transition: { duration: 0.45, ease: EASE, staggerChildren: 0.015, staggerDirection: -1 } }), // links drop as the light pulls back
+    open: ({ x, y, r }) => ({ clipPath: `circle(${r}px at ${x}px ${y}px)`, transition: { duration: 0.6, ease: EASE, delayChildren: 0.15, staggerChildren: 0.025 } }), // the links rise as the light lands
 };
 const rise = {
-    closed: { y: '110%', transition: { duration: 0.35, ease: [0.7, 0, 0.84, 0] } },
-    open: { y: '0%', transition: { duration: 0.9, ease: OUT } },
+    closed: { y: '110%', transition: { duration: 0.22, ease: [0.7, 0, 0.84, 0] } },
+    open: { y: '0%', transition: { duration: 0.6, ease: OUT } },
 };
 const fade = {
-    closed: { opacity: 0, transition: { duration: 0.25 } },
-    open: { opacity: 1, transition: { duration: 0.8, ease: OUT } },
+    closed: { opacity: 0, transition: { duration: 0.18 } },
+    open: { opacity: 1, transition: { duration: 0.5, ease: OUT } },
 };
 const rule = {
-    closed: { scaleX: 0, transition: { duration: 0.3 } },
-    open: { scaleX: 1, transition: { duration: 1, ease: OUT } },
+    closed: { scaleX: 0, transition: { duration: 0.2 } },
+    open: { scaleX: 1, transition: { duration: 0.6, ease: OUT } },
 };
 const scope = {
-    closed: { opacity: 0, scale: 1.08, transition: { duration: 0.3 } },
-    open: { opacity: 1, scale: 1, transition: { duration: 1.1, ease: OUT } },
+    closed: { opacity: 0, scale: 1.08, transition: { duration: 0.2 } },
+    open: { opacity: 1, scale: 1, transition: { duration: 0.7, ease: OUT } },
 };
 const still = { closed: { opacity: 0 }, open: { opacity: 1 } }; // reduced motion: a plain fade
 
