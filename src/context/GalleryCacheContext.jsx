@@ -9,7 +9,9 @@ const GalleryCacheContext = createContext();
 
 export const useGalleryCache = () => useContext(GalleryCacheContext);
 
-const galleryKey = (category, tagId) => (tagId ? `${category}|${tagId}` : category);
+// filter comes from buildFilter() in components/worksFilters.js; no filter = the whole category
+const NO_FILTER = { clause: '', params: {}, key: '' };
+const galleryKey = (category, filterKey) => (filterKey ? `${category}|${filterKey}` : category);
 
 export const GalleryCacheProvider = ({ children }) => {
     // Cache structure:
@@ -23,9 +25,9 @@ export const GalleryCacheProvider = ({ children }) => {
     // Track categories currently being fetched so we don't trigger simultaneous redundant loaders
     const fetchingStates = useRef({});
 
-    // tagId filters to one tag; each category + tag pair pages and caches on its own
-    const fetchMore = useCallback(async (category, tagId = '') => {
-        const key = galleryKey(category, tagId);
+    // each category + filter combination pages and caches on its own
+    const fetchMore = useCallback(async (category, filter = NO_FILTER) => {
+        const key = galleryKey(category, filter.key);
         // Prevent concurrent fetching for the exact same block of items
         if (fetchingStates.current[key]) return;
         
@@ -41,7 +43,7 @@ export const GalleryCacheProvider = ({ children }) => {
         try {
             // Only pull native galleryItem entries, sorted newest-first
             // We slice the exact portion of the paginated list we want [start...end]
-            const query = `*[_type == "galleryItem" && category == $category && ($tagId == "" || references($tagId))] | order(orderRank asc, _createdAt desc) [$start...$end] {
+            const query = `*[_type == "galleryItem" && category == $category${filter.clause}] | order(orderRank asc, _createdAt desc) [$start...$end] {
                 _id,
                 _type,
                 title,
@@ -68,8 +70,8 @@ export const GalleryCacheProvider = ({ children }) => {
             }`;
 
             const params = {
+                ...filter.params,
                 category,
-                tagId,
                 start: currentCount,
                 end: currentCount + limitSize
             };
@@ -94,7 +96,7 @@ export const GalleryCacheProvider = ({ children }) => {
     }, [cache]);
 
     return (
-        <GalleryCacheContext.Provider value={{ cache, fetchMore, getEntry: (category, tagId = '') => cache[galleryKey(category, tagId)] }}>
+        <GalleryCacheContext.Provider value={{ cache, fetchMore, getEntry: (category, filterKey = '') => cache[galleryKey(category, filterKey)] }}>
             {children}
         </GalleryCacheContext.Provider>
     );

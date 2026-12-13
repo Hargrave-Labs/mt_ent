@@ -72,21 +72,37 @@
     color: var(--text-dark);
 }
 
-/* tag filter: same pill as Back to Studio, filled when chosen */
-.tag-filter {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
+/* Filters menu: a Filters pill (same look as Back to Studio) that opens a panel of sections.
+   Chosen options show as removable pills beside it. */
+.works-filters {
     margin: -1.5rem 0 2.5rem;
 }
 
-.tag-filter button {
+/* zero specificity so the class rules below can set sizes */
+:where(.works-filters) button {
+    font: inherit;
+    color: var(--text-dark);
+    cursor: pointer;
+}
+
+.works-filters__bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.works-filters__toggle,
+.works-filters__chosen,
+.works-filters__options button,
+.works-filters__done {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
     padding: 0.6rem 1.25rem;
     border: 1px solid rgba(0, 0, 0, 0.12);
     border-radius: 50px;
     background: transparent;
-    color: var(--text-dark);
-    font: inherit;
     font-size: 0.78rem;
     font-weight: 500;
     letter-spacing: 0.06em;
@@ -94,28 +110,141 @@
     transition: background-color 0.3s ease, color 0.3s ease, border-color 0.3s ease;
 }
 
-.tag-filter button:hover {
+.works-filters__toggle:hover,
+.works-filters__chosen:hover,
+.works-filters__options button:hover {
     border-color: var(--text-dark);
 }
 
-.tag-filter button[aria-pressed='true'] {
+.works-filters__toggle[aria-expanded='true'],
+.works-filters__toggle[data-active='true'] {
+    border-color: var(--text-dark);
+}
+
+.works-filters__count {
+    display: inline-grid;
+    place-items: center;
+    min-width: 1.35rem;
+    height: 1.35rem;
+    padding: 0 0.35rem;
+    border-radius: 50px;
+    background: var(--text-dark);
+    color: var(--bg-light);
+    font-size: 0.68rem;
+    letter-spacing: 0;
+}
+
+.works-filters__chosen {
+    padding: 0.45rem 0.8rem 0.45rem 1rem;
+    font-size: 0.7rem;
+    background: rgba(0, 0, 0, 0.04);
+}
+
+.works-filters__clear {
+    padding: 0.45rem 0.25rem;
+    border: none;
+    background: none;
+    font-size: 0.72rem;
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    opacity: 0.7;
+}
+
+.works-filters__clear:hover:not(:disabled) {
+    opacity: 1;
+}
+
+.works-filters__clear:disabled {
+    opacity: 0.3;
+    cursor: default;
+}
+
+.works-filters__panel {
+    margin-top: 0.75rem;
+    padding: 1.25rem 1.25rem 1rem;
+    border: 1px solid rgba(0, 0, 0, 0.1);
+    border-radius: 18px;
+    background: rgba(255, 255, 255, 0.55);
+    animation: works-filters-in 0.25s ease;
+}
+
+.works-filters__panel[hidden] {
+    display: none;
+}
+
+@keyframes works-filters-in {
+    from { opacity: 0; transform: translateY(-6px); }
+    to { opacity: 1; transform: none; }
+}
+
+.works-filters__group {
+    border: none;
+    margin: 0 0 1rem;
+    padding: 0;
+    min-width: 0;
+}
+
+.works-filters__group legend {
+    padding: 0;
+    margin-bottom: 0.75rem;
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    opacity: 0.55;
+}
+
+.works-filters__options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.works-filters__options button[aria-pressed='true'],
+.works-filters__done {
     background: var(--text-dark);
     color: var(--bg-light);
     border-color: var(--text-dark);
 }
 
-.tag-filter button:focus-visible {
+.works-filters__actions {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-top: 0.75rem;
+    border-top: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.works-filters__done {
+    padding: 0.5rem 1.25rem;
+}
+
+.works-filters button:focus-visible {
     outline: 2px solid var(--text-dark);
     outline-offset: 3px;
 }
 
+.works-filters__empty {
+    color: #888;
+    font-style: italic;
+    padding: 3rem 0;
+}
+
 @media (max-width: 768px) {
-    .tag-filter {
+    .works-filters {
         margin: -1.5rem 0 2rem;
     }
 
-    .tag-filter button {
+    .works-filters__toggle,
+    .works-filters__options button {
         padding: 0.5rem 1rem;
         font-size: 0.72rem;
+    }
+
+    .works-filters__panel {
+        padding: 1rem 1rem 0.75rem;
     }
 }
