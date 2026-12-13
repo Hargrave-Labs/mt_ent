@@ -11,6 +11,16 @@ const lightsOn = (instant = false) => {
     window.dispatchEvent(new CustomEvent('mt:hero-lit', { detail: { instant } }));
 };
 
+// Below the hero, nothing shows until the studio lights up: on a first visit the intro plays in the dark, and
+// Safari's see-through toolbar would otherwise show the next section beneath it. Set before React renders so
+// it never flashes. Not on a deep link (#services jumps straight down) or a repeat visit (no intro).
+const BELOW = 'hero-intro';
+const introPending = () => {
+    try { return !sessionStorage.getItem('mt_intro_played') && !location.hash; } catch { return false; }
+};
+if (typeof document !== 'undefined' && introPending()) document.documentElement.classList.add(BELOW);
+const revealBelow = () => document.documentElement.classList.remove(BELOW);
+
 const NAV = [
     { href: '#portfolio', label: 'The Reel' },
     { href: '#services', label: 'Services' },
@@ -64,7 +74,9 @@ const Hero = () => {
                 gsap.set('.light-beam', { opacity: 0.02, mixBlendMode: 'normal' });
                 gsap.set(document.querySelector('.void-bg'), { opacity: 0 });
                 lightsOn(true);
+                revealBelow();
             } else {
+                if (!location.hash) document.documentElement.classList.add(BELOW);
                 gsap.set('.header', { opacity: 0, y: 30 });
                 gsap.set(document.querySelector('.reveal-footer'), { opacity: 0 });
 
@@ -138,6 +150,7 @@ const Hero = () => {
                 // the flicker already flashed the frames (Viewfinder reads the beams); the flood rolls the film
                 // everything lands with the flood (the room turns white at +0.5), in one move
                 tl.call(lightsOn, null, "wipeStart+=0.45")
+                    .call(revealBelow, null, "wipeStart+=0.45")
                     .to('.header', { opacity: 1, y: 0, duration: 0.9, ease: "expo.out" }, "wipeStart+=0.45");
             }
 
@@ -162,6 +175,7 @@ const Hero = () => {
 
         return () => {
             releaseHold();
+            revealBelow();
             ctx.revert();
             window.__mtHeroLit = false;
             window.__mtHeroDark = false;

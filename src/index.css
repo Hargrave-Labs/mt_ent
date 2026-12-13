@@ -202,10 +202,16 @@ html.hash-jump-pending .reveal-footer {
   z-index: 20;
   width: 100%;
   height: 100vh;
-  /* small viewport: the hero fits between Safari/Chrome's toolbars, so the bottom row and corner
-     brackets never sit under them, and its height doesn't jump as the toolbars show and hide */
-  height: 100svh;
+  /* large viewport: the hero's background runs under Safari's see-through toolbar, so the next section never
+     shows through it. Its content (.vf) keeps to the small viewport, so the bottom row and corner brackets never
+     sit under the toolbars. Neither height jumps as the toolbars show and hide. */
+  height: 100lvh;
   overflow: hidden;
+}
+
+/* the first visit's intro plays in the dark: nothing below the hero shows until the lights come up (Hero.jsx) */
+html.hero-intro .home-content > :not(:first-child) {
+  visibility: hidden;
 }
 
 .hero-container {
@@ -361,7 +367,9 @@ html.hash-jump-pending .reveal-footer {
   --c: 50%;                        /* strip centre line */
   --b: clamp(18px, 2.4vw, 40px);   /* bracket arm */
   position: absolute;
-  inset: 0;
+  inset: 0 0 auto;
+  height: 100%;
+  height: 100svh; /* the visible screen, above the toolbars (the hero itself runs under them) */
   z-index: 30;
   color: var(--text-dark);
   pointer-events: none;

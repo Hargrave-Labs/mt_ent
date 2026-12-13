@@ -219,7 +219,7 @@ export default function Viewfinder({ onCreate }) {
     const L = { w: 0, h: 0, top: 0, cards: [] };
     const measure = () => {
       s.half = ul.scrollWidth / 2;
-      const hr = host.getBoundingClientRect(), tr = ul.getBoundingClientRect();
+      const hr = el.getBoundingClientRect(), tr = ul.getBoundingClientRect(); // the canvas fills .vf (the visible screen), not the whole hero
       L.w = hr.width; L.h = hr.height; L.top = tr.top - hr.top;
       const x0 = tr.left - hr.left + s.pos; // track left with the strip at rest
       L.cards = lis.map((li) => ({ x: x0 + li.offsetLeft, w: li.offsetWidth, ht: li.offsetHeight }));
