@@ -570,8 +570,12 @@ html.hash-jump-pending .reveal-footer {
 
 /* phones upright: the promise centred, and Let's create on the M/T baseline between the letters */
 @media (max-width: 767px) and (orientation: portrait) {
-  .vf-frame { bottom: 1.25rem; }
-  .vf-letter { bottom: 1rem; }
+  /* corners match the menu's: out at the screen edge, so the softboxes have the space under the header */
+  .vf-frame { --b: 22px; top: 1rem; left: 1rem; right: 1rem; bottom: 1rem; }
+  .vf-frame .scope i { border-width: 1px; opacity: 0.55; }
+  .vf-letter { bottom: 1.25rem; }
+  .vf-letter--l { left: 1.45rem; }
+  .vf-letter--r { right: 1.45rem; }
 
   .vf-bottom {
     left: var(--g);
