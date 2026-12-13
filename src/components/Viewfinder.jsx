@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
@@ -37,6 +37,43 @@ const touchOnly = () => matchMedia('(hover: none) and (pointer: coarse)').matche
 const CURVE = 0.16;
 const DOF = 1.2;
 const FULL = 250;
+
+// Fit the strip into the room it actually has: from the lowest softbox (or the header, where the
+// softboxes are hidden) down to the bottom row or the M/T, whichever is higher. The strip is centred
+// there with an even margin above and below, measured to its curved edges (CURVE makes the frames at
+// the screen edge that much taller), so it can't drift into the lights or leave a gap under itself on
+// one screen height or another. It keeps its preferred size (--s-pref) and only shrinks when it must.
+const fitStrip = (el) => {
+  const host = el.closest('.hero-section') || el.parentElement;
+  const strip = el.querySelector('.vf-strip');
+  const row = el.querySelector('.vf-bottom');
+  if (!strip || !row) return;
+  el.style.setProperty('--s', 'var(--s-pref)');
+  const pref = strip.offsetHeight;
+  const vt = el.getBoundingClientRect().top;
+  let top = 0;
+  const header = host.querySelector('.header');
+  if (header) top = header.getBoundingClientRect().bottom - vt;
+  host.querySelectorAll('.studio-light').forEach((light) => {
+    if (getComputedStyle(light).visibility === 'hidden') return;
+    const fixture = light.querySelector('.fixture') || light;
+    // drop the mouse parallax drift, so the strip doesn't chase the lights
+    top = Math.max(top, fixture.getBoundingClientRect().bottom - (Number(gsap.getProperty(light, 'y')) || 0) - vt);
+  });
+  // layout boxes (offsetTop), so the intro's rise and fades don't count
+  let floor = row.offsetTop;
+  el.querySelectorAll('.vf-letter').forEach((l) => {
+    // the letter's box is padded out for Safari (see .vf-letter): its glyphs start at about the line box
+    const cs = getComputedStyle(l);
+    const glyph = l.offsetTop + parseFloat(cs.paddingTop) - 0.05 * parseFloat(cs.fontSize);
+    floor = Math.min(floor, (l.offsetParent === el ? 0 : l.offsetParent.offsetTop) + glyph);
+  });
+  const room = floor - top;
+  const margin = Math.min(32, Math.max(12, el.offsetHeight * 0.03));
+  const size = Math.max(100, Math.min(pref, (room - 2 * margin) / (1 + CURVE)));
+  el.style.setProperty('--s', `${Math.round(size)}px`);
+  el.style.setProperty('--c', `${Math.round(top + room / 2)}px`);
+};
 
 const vert = /* glsl */ `
 uniform vec2 uScreen; uniform float uVelocity; uniform float uCurve;
@@ -124,6 +161,27 @@ export default function Viewfinder({ onCreate }) {
       });
     });
     return () => { live = false; };
+  }, []);
+
+  // ---- fit the strip between the softboxes and the bottom row ----
+  // A layout effect, so it's placed before the first paint, and its listeners are added before the strip's
+  // own: on every resize the strip is fitted first, then its cards are measured for WebGL.
+  useLayoutEffect(() => {
+    const el = root.current;
+    const fit = () => fitStrip(el);
+    fit();
+    addEventListener('resize', fit);
+    ScrollTrigger.addEventListener('refresh', fit);
+    // the promise's wrap and the letters' size settle once the web fonts land
+    let live = true;
+    document.fonts?.ready.then(() => { if (live) ScrollTrigger.refresh(); });
+    return () => {
+      live = false;
+      removeEventListener('resize', fit);
+      ScrollTrigger.removeEventListener('refresh', fit);
+      el.style.removeProperty('--s');
+      el.style.removeProperty('--c');
+    };
   }, []);
 
   // ---- frame, pin, intro (no data needed) ----
