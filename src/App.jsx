@@ -15,8 +15,9 @@ import './index.css';
  * so the Hero cinematic animation plays from the beginning.
  */
 const IntroRedirect = () => {
+  const { search } = useLocation(); // keeps ?intro=lights|flight for the hero to pick up
   sessionStorage.removeItem('mt_intro_played');
-  return <Navigate to="/" replace />;
+  return <Navigate to={{ pathname: '/', search }} replace />;
 };
 
 // Force top scroll on page refresh before React even renders

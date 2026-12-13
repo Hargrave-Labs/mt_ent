@@ -115,7 +115,10 @@ const Hero = () => {
                     .to('.right .diffuser-screen', { fill: '#ffffff', duration: 0.12 }, "+=0.05")
                     .to('.right .light-beam', { opacity: 1, duration: 0.12 }, "<");
 
-                tl.add(flickerTl, "+=0.1");
+                // the Viewfinder lets the flicker catch the letters from here
+                tl.addLabel("flicker", "+=0.1")
+                    .call(() => window.dispatchEvent(new Event('mt:hero-dark')), null, "flicker")
+                    .add(flickerTl, "flicker");
 
                 // The Reveal Wipe
                 tl.addLabel("wipeStart", "-=0.2");
@@ -132,8 +135,9 @@ const Hero = () => {
 
                 // Typography Stagger
                 // the flicker already flashed the frames (Viewfinder reads the beams); the flood rolls the film
-                tl.call(lightsOn, null, "wipeStart+=0.6")
-                    .to('.header', { opacity: 1, y: 0, duration: 1.4, ease: "expo.out" }, "wipeStart+=1.2");
+                // everything lands with the flood (the room turns white at +0.5), in one move
+                tl.call(lightsOn, null, "wipeStart+=0.45")
+                    .to('.header', { opacity: 1, y: 0, duration: 0.9, ease: "expo.out" }, "wipeStart+=0.45");
             }
 
             // 4. Parallax Hero Background Interactions
