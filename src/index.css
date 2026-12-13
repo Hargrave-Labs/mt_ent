@@ -135,6 +135,7 @@ html.lenis body {
   left: 0;
   width: 100%;
   height: 100vh;
+  height: 100svh;
   z-index: 10;
   pointer-events: none;
 }
@@ -201,6 +202,9 @@ html.hash-jump-pending .reveal-footer {
   z-index: 20;
   width: 100%;
   height: 100vh;
+  /* small viewport: the hero fits between Safari/Chrome's toolbars, so the bottom row and corner
+     brackets never sit under them, and its height doesn't jump as the toolbars show and hide */
+  height: 100svh;
   overflow: hidden;
 }
 
@@ -571,6 +575,25 @@ html.hash-jump-pending .reveal-footer {
     --s: clamp(120px, min(32vh, calc(100svh - 470px)), 400px);
     --c: calc(50% - clamp(0px, calc((800px - 100svh) / 2), 48px));
   }
+}
+
+/* phones on their side (and other short, wide screens): the desktop layout has no room, so the
+   softboxes go, the strip sizes from the height left between header and bottom row, and M/T shrink */
+@media (orientation: landscape) and (max-height: 500px) {
+  .vf {
+    --s: clamp(110px, calc(100svh - 215px), 300px);
+    --c: calc(50% + 4px);
+    --b: 16px;
+  }
+
+  .studio-light { visibility: hidden; }
+  .hero-section .hero-container { padding-top: 1.25rem; padding-bottom: 0; }
+  .vf-frame { top: 4.4rem; bottom: 0.6rem; }
+  .vf-letter { font-size: clamp(2.4rem, 13svh, 4rem); }
+  .vf-bottom { left: calc(var(--g) + var(--b)); right: calc(var(--g) + var(--b)); bottom: 1rem; flex-direction: row; align-items: center; }
+  .vf-promise { margin-left: 3.8rem; font-size: 0.85rem; max-width: 21rem; }
+  .vf-actions { margin-right: 2.6rem; }
+  .vf-cta { height: 2.6rem; padding: 0 1.4rem; }
 }
 
 /* =========================================
@@ -1334,8 +1357,10 @@ html.hash-jump-pending .reveal-footer {
     display: none;
   }
 
+  /* phones: the softboxes would sit on the logo, and the phone intro already skips them;
+     visibility (not opacity) so the repeat-visit gsap.set can't bring them back */
   .studio-light {
-    transform: scale(0.6) !important;
+    visibility: hidden;
   }
 
   .footer-spacer {

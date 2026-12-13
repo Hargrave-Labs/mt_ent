@@ -37,6 +37,7 @@ const shots = client
 
 const thumb = (src) => `${src}?h=720&q=75&fit=max&auto=format&fm=jpg`;
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const canHover = () => matchMedia('(hover: hover)').matches; // touch screens: no sticky hover focus
 
 // Calibration knobs. CURVE: how much taller frames sit at the screen edge when the strip is still
 // (0.16 = 16%). DOF: side blur, as a mip bias at the edge (0 = all sharp). FULL: the lag (px) at which
@@ -119,7 +120,7 @@ export default function Viewfinder({ onCreate }) {
     const ctx = gsap.context(() => {
       // scrolling first slides the strip, then releases the page. Created at mount, before the reel's
       // pin, and refreshed first, so everything below measures with the extra 70%.
-      ScrollTrigger.create({ trigger: host, start: 'top top', end: '+=70%', pin: true, refreshPriority: 1 });
+      ScrollTrigger.create({ trigger: host, start: 'top top', end: '+=70%', pin: true, anticipatePin: 1, refreshPriority: 1 });
     }, el);
 
     const letters = el.querySelectorAll('[data-letter]');
@@ -169,16 +170,30 @@ export default function Viewfinder({ onCreate }) {
     const beamR = host.querySelector('.studio-light.right .light-beam');
     const studio = document.querySelector('.light-theme-bg');
     const s = { target: 0, pos: 0, vel: 0, drag: false, lastX: 0, half: 0, scroll: scrollY, visible: true, rolling: false, lastInput: 0, lastStep: 0, locked: '', glide: null };
-    const measure = () => { s.half = ul.scrollWidth / 2; };
+    // Card boxes are measured once per resize, not read back every frame: the loop writes the track's
+    // transform and then would force a layout per card per frame, which phones feel most.
+    // A card's box on screen is its cached spot, shifted by the strip position.
+    const L = { w: 0, h: 0, top: 0, cards: [] };
+    const measure = () => {
+      s.half = ul.scrollWidth / 2;
+      const hr = host.getBoundingClientRect(), tr = ul.getBoundingClientRect();
+      L.w = hr.width; L.h = hr.height; L.top = tr.top - hr.top;
+      const x0 = tr.left - hr.left + s.pos; // track left with the strip at rest
+      L.cards = lis.map((li) => ({ x: x0 + li.offsetLeft, w: li.offsetWidth, ht: li.offsetHeight }));
+    };
+    const box = (i) => { const c = L.cards[i]; const left = c.x - s.pos; return { left, right: left + c.w, width: c.w, height: c.ht, mid: left + c.w / 2 }; };
     measure();
 
     // three.js loads beside the intro instead of in the first bundle
     let dead = false, gl = null, noGL = false;
     const hovers = [];
+    let vw = 0, vh = 0;
     const resize = () => {
       measure();
       if (!gl) return;
-      const { width, height } = host.getBoundingClientRect();
+      const width = L.w, height = L.h;
+      if (width === vw && height === vh) return; // iOS fires resize as its toolbars move: keep the canvas
+      vw = width; vh = height;
       gl.camera.aspect = width / height;
       gl.camera.fov = (2 * Math.atan(height / 2 / 800) * 180) / Math.PI;
       gl.camera.updateProjectionMatrix();
@@ -188,7 +203,8 @@ export default function Viewfinder({ onCreate }) {
     import('./viewfinderGL').then((THREE) => {
       if (dead) return;
       try {
-        const renderer = new THREE.WebGLRenderer({ canvas: canvas.current, antialias: true, alpha: true, powerPreference: 'high-performance' });
+        // at 2x the pixels already hide jaggies: MSAA there only costs phones fill rate and battery
+        const renderer = new THREE.WebGLRenderer({ canvas: canvas.current, antialias: devicePixelRatio < 2, alpha: true, powerPreference: 'high-performance' });
         renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
         const scene = new THREE.Scene();
         const camera = new THREE.PerspectiveCamera(45, 1, 1, 3000);
@@ -231,9 +247,11 @@ export default function Viewfinder({ onCreate }) {
           scene.add(mesh);
           const on = () => gsap.to(mat.uniforms.uHover, { value: 1, duration: 0.7, ease: 'sine.out' });
           const off = () => gsap.to(mat.uniforms.uHover, { value: 0, duration: 0.7, ease: 'sine.out' });
-          li.addEventListener('pointerenter', on);
-          li.addEventListener('pointerleave', off);
-          hovers.push([li, on, off]);
+          if (canHover()) {
+            li.addEventListener('pointerenter', on);
+            li.addEventListener('pointerleave', off);
+            hovers.push([li, on, off]);
+          }
           return { li, mesh, mat };
         });
         gl = { renderer, scene, camera, geo, meshes };
@@ -244,6 +262,9 @@ export default function Viewfinder({ onCreate }) {
       }
     }).catch(() => { noGL = true; });
     addEventListener('resize', resize);
+    // the pin holds the hero at its old pixel size until ScrollTrigger refreshes (e.g. a phone turned
+    // on its side), so measure again once it has: otherwise the canvas keeps the old shape and stretches
+    ScrollTrigger.addEventListener('refresh', resize);
 
     // ---- input: drag, horizontal wheel, page scroll, idle step ----
     let downX = 0;
@@ -255,8 +276,8 @@ export default function Viewfinder({ onCreate }) {
     const track = ul.parentElement;
     // keyboard: bring a focused card into the brackets instead of letting the browser scroll the strip
     const focusIn = (e) => {
-      const r = e.target.closest('li')?.getBoundingClientRect();
-      if (r) { s.target += r.left + r.width / 2 - innerWidth / 2; s.lastInput = performance.now(); }
+      const i = lis.indexOf(e.target.closest('li'));
+      if (i >= 0) { s.target += box(i).mid - innerWidth / 2; s.lastInput = performance.now(); }
       track.scrollLeft = 0;
       host.scrollLeft = 0;
     };
@@ -284,17 +305,18 @@ export default function Viewfinder({ onCreate }) {
 
     // Without WebGL the <img>s show, so give them the same lens per card: CSS scaleY for the curve and a
     // blur filter for the focus falloff. ponytail: blur is stepped so it only repaints when a card changes step.
+    const hoverable = canHover();
     const cssLens = (cx) => {
       const k = CURVE + Math.min(Math.abs(s.vel) / FULL, 1) * 0.4;
-      for (const li of lis) {
-        const r = li.getBoundingClientRect();
-        if (r.right < -200 || r.left > innerWidth + 200) continue;
-        const nx = Math.max(-1.4, Math.min(1.4, (r.left + r.width / 2 - cx) / cx));
+      lis.forEach((li, i) => {
+        const r = box(i);
+        if (r.right < -200 || r.left > innerWidth + 200) return;
+        const nx = Math.max(-1.4, Math.min(1.4, (r.mid - cx) / cx));
         li.style.transform = `scaleY(${1 + k * nx * nx})`;
         const t = Math.min(Math.max((Math.abs(nx) - 0.18) / 0.77, 0), 1);
-        const blur = li.matches(':hover') ? 0 : Math.round(t * t * (3 - 2 * t) * 4) * DOF * 0.5;
+        const blur = hoverable && li.matches(':hover') ? 0 : Math.round(t * t * (3 - 2 * t) * 4) * DOF * 0.5;
         if (li.dataset.blur !== String(blur)) { li.style.filter = blur ? `blur(${blur}px)` : ''; li.dataset.blur = blur; }
-      }
+      });
     };
 
     const tick = () => {
@@ -330,11 +352,10 @@ export default function Viewfinder({ onCreate }) {
       // nearest card to centre: magnetic pull when idle
       const cx = innerWidth / 2;
       let best = null, bestOff = Infinity;
-      for (const li of lis) {
-        const r = li.getBoundingClientRect();
-        const off = r.left + r.width / 2 - cx;
+      lis.forEach((li, i) => {
+        const off = box(i).mid - cx;
         if (Math.abs(off) < Math.abs(bestOff)) { bestOff = off; best = li; }
-      }
+      });
       if (!s.drag && !s.glide && Math.abs(s.vel) < 3 && Math.abs(bestOff) > 1) s.target += bestOff * 0.05;
       // focus confirm: the brackets breathe once when a shot settles in the centre
       const key = best?.dataset.key ?? '';
@@ -349,13 +370,12 @@ export default function Viewfinder({ onCreate }) {
         return;
       }
       const bl = +beamL?.style.opacity || 0, br = +beamR?.style.opacity || 0, fl = +studio?.style.opacity || 0;
-      const h = host.getBoundingClientRect();
-      for (const { li, mesh, mat } of gl.meshes) {
-        const r = li.getBoundingClientRect();
+      gl.meshes.forEach(({ mesh, mat }, i) => {
+        const r = box(i);
         const on = r.right > -200 && r.left < innerWidth + 200;
         mesh.visible = on;
-        if (!on) continue;
-        mesh.position.set(r.left - h.left - h.width / 2 + r.width / 2, h.height / 2 - (r.top - h.top) - r.height / 2, 0);
+        if (!on) return;
+        mesh.position.set(r.mid - L.w / 2, L.h / 2 - L.top - r.height / 2, 0);
         mesh.scale.set(r.width, r.height, 1);
         const u = mat.uniforms;
         u.uSize.value.set(r.width, r.height);
@@ -363,7 +383,7 @@ export default function Viewfinder({ onCreate }) {
         u.uBeamL.value = bl;
         u.uBeamR.value = br;
         u.uFlood.value = fl;
-      }
+      });
       gl.renderer.render(gl.scene, gl.camera);
     };
     gsap.ticker.add(tick);
@@ -375,6 +395,7 @@ export default function Viewfinder({ onCreate }) {
       s.glide?.kill();
       io.disconnect();
       removeEventListener('resize', resize);
+      ScrollTrigger.removeEventListener('refresh', resize);
       removeEventListener('pointermove', move);
       removeEventListener('pointerup', up);
       removeEventListener('pointercancel', up);
