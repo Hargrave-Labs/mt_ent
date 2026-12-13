@@ -58,7 +58,7 @@ export default defineType({
         defineField({
             name: 'tags',
             title: 'Tags',
-            description: 'What the shoot was, e.g. Engagement or Birthday. Visitors can filter the Photography and Videography pages by these. Pick an existing tag, or choose "Create new" to add one (publish the new tag too).',
+            description: 'What the shoot was, e.g. Engagement or Birthday. Visitors can filter the Photography and Videography pages by these. Pick an existing tag, or click "Create" to add one (publish the new tag too).',
             type: 'array',
             of: [{ type: 'reference', to: [{ type: 'tag' }] }],
             validation: (Rule) => Rule.unique(),

@@ -73,9 +73,16 @@ export function BulkUploadTool() {
   // a custom tag made here is a normal tag document: it shows up in Studio and in the website filter
   const addTag = async () => {
     const title = newTag.trim()
-    if (!title) return
-    const tag = allTags.find((t) => t.title.toLowerCase() === title.toLowerCase())
-      ?? await client.createIfNotExists<Tag>({ _id: `tag-${tagSlug(title)}`, _type: 'tag', title, slug: { _type: 'slug', current: tagSlug(title) } })
+    const slug = tagSlug(title)
+    if (!slug) return // e.g. only punctuation: no usable link name
+    let tag: Tag
+    try {
+      tag = allTags.find((t) => t.title.toLowerCase() === title.toLowerCase())
+        ?? await client.createIfNotExists<Tag>({ _id: `tag-${slug}`, _type: 'tag', title, slug: { _type: 'slug', current: slug } })
+    } catch (err) {
+      console.error(err)
+      return
+    }
     setAllTags((tags) => (tags.some((t) => t._id === tag._id) ? tags : [...tags, tag].sort((a, b) => a.title.localeCompare(b.title))))
     setTagIds((ids) => (ids.includes(tag._id) ? ids : [...ids, tag._id]))
     setNewTag('')
@@ -213,7 +220,7 @@ export function BulkUploadTool() {
                     onKeyDown={(e) => { if (e.key === 'Enter') addTag() }}
                   />
                 </Box>
-                <Button icon={AddIcon} text="Add tag" fontSize={1} mode="ghost" disabled={!newTag.trim()} onClick={addTag} />
+                <Button icon={AddIcon} text="Add tag" fontSize={1} mode="ghost" disabled={!tagSlug(newTag)} onClick={addTag} />
               </Flex>
             </Box>
 

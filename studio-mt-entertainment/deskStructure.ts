@@ -63,6 +63,7 @@ export const myStructure = (S: StructureBuilder, context: any) =>
                 .child(
                   S.documentList()
                     .title('Event Media Items')
+                    .apiVersion('2023-01-01')
                     .filter('_type == "galleryItem" && category == "Event Media"')
                 ),
             ])
@@ -83,24 +84,28 @@ export const myStructure = (S: StructureBuilder, context: any) =>
                   S.documentTypeList('tag')
                     .title('All Tags')
                     .defaultOrdering([{field: 'title', direction: 'asc'}])
-                    .child((tagId: string) =>
-                      S.list()
-                        .title('Tag')
-                        .items([
-                          S.listItem()
-                            .title('Edit tag')
-                            .icon(TagIcon)
-                            .child(S.document().schemaType('tag').documentId(tagId)),
-                          S.listItem()
-                            .title('Gallery items with this tag')
-                            .child(
-                              S.documentList()
-                                .title('Tagged items')
-                                .schemaType('galleryItem')
-                                .filter('_type == "galleryItem" && references($tagId)')
-                                .params({tagId}),
-                            ),
-                        ]),
+                    .child((tagId: string, { params }) =>
+                      // + makes a new tag: open its form straight away, there is nothing tagged yet
+                      params?.template
+                        ? S.document().schemaType('tag').documentId(tagId)
+                        : S.list()
+                            .title('Tag')
+                            .items([
+                              S.listItem()
+                                .title('Edit tag')
+                                .icon(TagIcon)
+                                .child(S.document().schemaType('tag').documentId(tagId)),
+                              S.listItem()
+                                .title('Gallery items with this tag')
+                                .child(
+                                  S.documentList()
+                                    .title('Tagged items')
+                                    .schemaType('galleryItem')
+                                    .apiVersion('2023-01-01')
+                                    .filter('_type == "galleryItem" && references($tagId)')
+                                    .params({tagId}),
+                                ),
+                            ]),
                     ),
                 ),
               S.listItem()
@@ -109,6 +114,7 @@ export const myStructure = (S: StructureBuilder, context: any) =>
                   S.documentList()
                     .title('Untagged items')
                     .schemaType('galleryItem')
+                    .apiVersion('2023-01-01')
                     .filter(
                       '_type == "galleryItem" && category in ["Photography", "Videography"] && count(coalesce(tags, [])) == 0',
                     ),

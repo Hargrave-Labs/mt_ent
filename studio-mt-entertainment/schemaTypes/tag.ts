@@ -1,8 +1,9 @@
 import { defineField, defineType } from 'sanity'
 import { TagIcon } from '@sanity/icons'
 import { AutoSlugInput } from '../components/AutoSlugInput'
+import { tagSlug } from '../lib/tagSlug'
 
-export { tagSlug } from '../lib/tagSlug'
+export { tagSlug }
 
 // A tag is its own document so Milan can add new ones (from the Tags list, from a gallery item,
 // or in Bulk Upload) and rename one everywhere at once. The starter set comes from scripts/seed-tags.ts.
@@ -24,8 +25,9 @@ export default defineType({
             name: 'slug',
             title: 'Link name',
             type: 'slug',
-            description: 'Fills itself in from the name and is used in the filter link (…/photography?tag=engagement). Changing it breaks links people have already shared.',
-            options: { source: 'title', maxLength: 64 },
+            description: 'Fills itself in from the name until the tag is published, and is used in the filter link (…/photography?tag=engagement). Changing it later breaks links people have already shared.',
+            // Generate gives the same link name as the auto-fill, Bulk Upload and the seed script
+            options: { source: 'title', maxLength: 64, slugify: (input: string) => tagSlug(input).slice(0, 64) },
             components: { input: AutoSlugInput },
             validation: (Rule) => Rule.required(),
         }),
