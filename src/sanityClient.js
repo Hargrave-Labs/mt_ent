@@ -1,8 +1,7 @@
 import { createClient } from '@sanity/client';
+import { SANITY } from './lib/heroShots';
 
 export const client = createClient({
-    projectId: 'nmjgru1q', // Match with sanity.config.ts
-    dataset: 'production',
-    apiVersion: '2024-03-03',
+    ...SANITY, // Match with sanity.config.ts
     useCdn: !import.meta.env.DEV,
 });

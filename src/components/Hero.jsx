@@ -11,6 +11,16 @@ const lightsOn = (instant = false) => {
     window.dispatchEvent(new CustomEvent('mt:hero-lit', { detail: { instant } }));
 };
 
+// Below the hero, nothing shows until the studio lights up: on a first visit the intro plays in the dark, and
+// Safari's see-through toolbar would otherwise show the next section beneath it. Set before React renders so
+// it never flashes. Not on a deep link (#services jumps straight down) or a repeat visit (no intro).
+const BELOW = 'hero-intro';
+const introPending = () => {
+    try { return !sessionStorage.getItem('mt_intro_played') && !location.hash; } catch { return false; }
+};
+if (typeof document !== 'undefined' && introPending()) document.documentElement.classList.add(BELOW);
+const revealBelow = () => document.documentElement.classList.remove(BELOW);
+
 const NAV = [
     { href: '#portfolio', label: 'The Reel' },
     { href: '#services', label: 'Services' },
@@ -64,7 +74,9 @@ const Hero = () => {
                 gsap.set('.light-beam', { opacity: 0.02, mixBlendMode: 'normal' });
                 gsap.set(document.querySelector('.void-bg'), { opacity: 0 });
                 lightsOn(true);
+                revealBelow();
             } else {
+                if (!location.hash) document.documentElement.classList.add(BELOW);
                 gsap.set('.header', { opacity: 0, y: 30 });
                 gsap.set(document.querySelector('.reveal-footer'), { opacity: 0 });
 
@@ -77,8 +89,9 @@ const Hero = () => {
 
                 tl.to('.studio-light', { opacity: 0.4, duration: 0.6, ease: "power2.inOut" });
 
-                // Softboxes wait in the dark until the strip's photos are loaded, so the flicker has
-                // frames to catch. ponytail: 1.8s cap so a slow network never strands the intro.
+                // Softboxes wait in the dark until the strip's on-screen photos are loaded, so the flicker has
+                // frames to catch. 1.8s cap so a slow network never strands the intro: past it the lights go up
+                // on the blurred previews and each photo develops in when it lands.
                 tl.call(() => {
                     if (window.__mtStripReady) return;
                     tl.pause();
@@ -117,7 +130,7 @@ const Hero = () => {
 
                 // the Viewfinder lets the flicker catch the letters from here
                 tl.addLabel("flicker", "+=0.1")
-                    .call(() => window.dispatchEvent(new Event('mt:hero-dark')), null, "flicker")
+                    .call(() => { window.__mtHeroDark = true; window.dispatchEvent(new Event('mt:hero-dark')); }, null, "flicker")
                     .add(flickerTl, "flicker");
 
                 // The Reveal Wipe
@@ -137,6 +150,7 @@ const Hero = () => {
                 // the flicker already flashed the frames (Viewfinder reads the beams); the flood rolls the film
                 // everything lands with the flood (the room turns white at +0.5), in one move
                 tl.call(lightsOn, null, "wipeStart+=0.45")
+                    .call(revealBelow, null, "wipeStart+=0.45")
                     .to('.header', { opacity: 1, y: 0, duration: 0.9, ease: "expo.out" }, "wipeStart+=0.45");
             }
 
@@ -161,8 +175,10 @@ const Hero = () => {
 
         return () => {
             releaseHold();
+            revealBelow();
             ctx.revert();
             window.__mtHeroLit = false;
+            window.__mtHeroDark = false;
         };
     }, []);
 

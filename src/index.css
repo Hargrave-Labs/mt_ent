@@ -208,6 +208,11 @@ html.hash-jump-pending .reveal-footer {
   overflow: hidden;
 }
 
+/* the first visit's intro plays in the dark: nothing below the hero shows until the lights come up (Hero.jsx) */
+html.hero-intro .home-content > :not(:first-child) {
+  visibility: hidden;
+}
+
 .hero-container {
   position: relative;
   z-index: 40;
@@ -362,6 +367,7 @@ html.hash-jump-pending .reveal-footer {
   --b: clamp(18px, 2.4vw, 40px);   /* bracket arm */
   position: absolute;
   inset: 0;
+  height: 100%;
   z-index: 30;
   color: var(--text-dark);
   pointer-events: none;
@@ -449,10 +455,29 @@ html.hash-jump-pending .reveal-footer {
 }
 
 .vf-track a {
+  position: relative;
   display: block;
   width: 100%;
   height: 100%;
   outline-offset: 4px;
+}
+
+/* Without WebGL (or before it's up), each frame shows its blurred preview until its photo fades in over it.
+   overflow on a child, not the link, so the focus outline still shows */
+.vf-track a::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--lqip) center / cover no-repeat, var(--tone, #1c1c1c);
+  filter: blur(12px);
+  transform: scale(1.12);
+  clip-path: inset(6% 6%); /* the blur's soft edge stays inside the frame */
+  opacity: 0;
+  transition: opacity 0.8s ease;
+}
+
+.vf.is-lit .vf-track a::before {
+  opacity: 1;
 }
 
 .vf-track a:focus-visible {
@@ -460,6 +485,7 @@ html.hash-jump-pending .reveal-footer {
 }
 
 .vf-track img {
+  position: relative;
   display: block;
   width: 100%;
   height: 100%;
@@ -469,12 +495,14 @@ html.hash-jump-pending .reveal-footer {
   transition: opacity 0.8s ease;
 }
 
-.vf.is-lit .vf-track img {
+/* src arrives once the photo has loaded, so it fades in over the preview */
+.vf.is-lit .vf-track img[src] {
   opacity: 1;
 }
 
 /* WebGL painted it: the <img> stays for layout, input and the no-WebGL fallback */
-.vf.gl-on .vf-track img {
+.vf.gl-on .vf-track img[src],
+.vf.gl-on .vf-track a::before {
   opacity: 0;
 }
 
@@ -551,7 +579,9 @@ html.hash-jump-pending .reveal-footer {
   .vf { --g: 2rem; }
 }
 
-@media (max-width: 767px) {
+/* Two layouts site-wide: phones and portrait tablets share the phone layout (scaled up on tablets below),
+   landscape tablets and laptops share the desktop one. Compact = (max-width: 767px), (orientation: portrait) and (max-width: 1100px) */
+@media (max-width: 767px), (orientation: portrait) and (max-width: 1100px) {
   .vf { --s: clamp(200px, 32vh, 400px); }
 
   .vf-bottom {
@@ -573,8 +603,8 @@ html.hash-jump-pending .reveal-footer {
   .vf-cta { padding: 0 1rem; white-space: nowrap; }
 }
 
-/* phones upright: the promise centred, and Let's create on the M/T baseline between the letters */
-@media (max-width: 767px) and (orientation: portrait) {
+/* phones and tablets upright: the promise centred, and Let's create on the M/T baseline between the letters */
+@media (orientation: portrait) and (max-width: 1100px) {
   /* corners match the menu's: out at the screen edge, so the softboxes have the space under the header */
   .vf-frame { --b: 22px; top: 1rem; left: 1rem; right: 1rem; bottom: 1rem; }
   .vf-frame .scope i { border-width: 1px; opacity: 0.55; }
@@ -597,6 +627,25 @@ html.hash-jump-pending .reveal-footer {
   }
 
   .vf-cta { height: 2.75rem; padding: 0 clamp(0.9rem, 7vw - 0.8rem, 1.6rem); }
+}
+
+/* tablets upright: the phone layout, grown to the screen */
+@media (orientation: portrait) and (min-width: 600px) and (max-width: 1100px) {
+  .vf { --g: 3rem; --s: clamp(260px, 29vh, 420px); --c: 47%; }
+  .vf-frame { --b: 30px; top: 1.5rem; left: 1.5rem; right: 1.5rem; bottom: 1.5rem; }
+  .vf-letter { bottom: 2.1rem; font-size: clamp(5rem, 11vw, 8.5rem); }
+  .vf-letter--l { left: 2.4rem; }
+  .vf-letter--r { right: 2.4rem; }
+  .vf-bottom { bottom: 3.6rem; gap: 2.4rem; }
+  .vf-promise { max-width: 30rem; font-size: clamp(1.1rem, 2.1vw, 1.4rem); line-height: 1.4; }
+  .vf-cta { height: 3.4rem; padding: 0 2.6rem; }
+  .vf-cta .btn-text { font-size: 0.95rem; }
+  .hero-section .hero-container { padding: 3rem 3.25rem; }
+  .logo-text { font-size: 1.6rem; }
+  /* the menu's X sits exactly where the page's menu icon was, and its brackets match the hero's */
+  .mobile-menu { padding: 3rem 3.25rem calc(2.5rem + env(safe-area-inset-bottom)); }
+  .mm-scope { inset: 1.5rem; }
+  .mm-scope i { width: 30px; height: 30px; }
 }
 
 /* short phones (in-app browsers, Safari with toolbars): Nel's formula, lift the strip and size it
@@ -651,7 +700,7 @@ html.hash-jump-pending .reveal-footer {
   outline-offset: -4px;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 767px), (orientation: portrait) and (max-width: 1100px) {
   .menu-toggle { display: inline-flex; }
 }
 
@@ -675,6 +724,20 @@ html.hash-jump-pending .reveal-footer {
 /* the close icon arrives as the burger and crosses as the light lands */
 .menu-icon.is-open i { animation: menu-cross 0.4s cubic-bezier(0.76, 0, 0.24, 1) 0.15s both; }
 .menu-icon.is-open i:nth-child(2) { animation-name: menu-cross-b; }
+
+/* closing: the X turns back into the burger as the light pulls back (the sheet's exit is 0.45s) */
+.menu-icon.is-open.is-closing i { animation: menu-uncross 0.38s cubic-bezier(0.76, 0, 0.24, 1) both; }
+.menu-icon.is-open.is-closing i:nth-child(2) { animation-name: menu-uncross-b; }
+
+@keyframes menu-uncross {
+  from { top: calc(50% - 0.75px); width: 100%; transform: rotate(45deg); }
+  to { top: 0; width: 100%; transform: none; }
+}
+
+@keyframes menu-uncross-b {
+  from { top: calc(50% - 0.75px); width: 100%; transform: rotate(-45deg); }
+  to { top: calc(100% - 1.5px); width: 62%; transform: none; }
+}
 
 @keyframes menu-cross {
   from { top: 0; width: 100%; transform: none; }
@@ -827,7 +890,8 @@ html.menu-open body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .menu-icon.is-open i { animation-duration: 0.01s; animation-delay: 0s; }
+  .menu-icon.is-open i,
+  .menu-icon.is-open.is-closing i { animation-duration: 0.01s; animation-delay: 0s; }
 }
 
 /* =========================================
@@ -939,6 +1003,19 @@ html.menu-open body {
   }
 }
 
+/* Touch tablets held sideways: the stacked reel pairs up into two columns so
+   each 4:5 card fits the short screen instead of running past it. */
+@media (hover: none) and (pointer: coarse) and (orientation: landscape) and (min-width: 900px) {
+  .scroll-wrapper {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 3vw;
+    row-gap: 4rem;
+    padding: 0 6vw;
+    align-items: start;
+  }
+}
+
 .card-media {
   width: 100%;
   height: 100%;
@@ -1044,7 +1121,7 @@ html.menu-open body {
   line-height: 1.1;
 }
 
-@media (max-width: 767px) {
+@media (max-width: 767px), (orientation: portrait) and (max-width: 1100px) {
   .card-info {
     padding: 8vw 6vw;
     /* Tighter editorial padding at the bottom */
@@ -1169,7 +1246,7 @@ html.menu-open body {
   padding: 0 2vw;
 }
 
-@media (min-width: 768px) {
+@media (min-width: 768px) and (orientation: landscape), (min-width: 1101px) {
   .services-bento-grid.modern-asymmetric-grid {
     grid-template-columns: repeat(12, 1fr);
     grid-template-rows: repeat(2, minmax(300px, auto));
@@ -1199,7 +1276,7 @@ html.menu-open body {
 }
 
 /* Specific Grid Placements for Asymmetry */
-@media (min-width: 768px) {
+@media (min-width: 768px) and (orientation: landscape), (min-width: 1101px) {
   .photography-card {
     grid-column: span 7;
     grid-row: span 2;
@@ -1586,7 +1663,7 @@ html.menu-open body {
   }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 767px), (orientation: portrait) and (max-width: 1100px) {
   .nav-links {
     display: none;
   }
@@ -1896,4 +1973,29 @@ html.menu-open body {
   .card-info h2 {
     color: var(--text-light); /* assuming it was white over the image */
   }
+}
+
+/* =========================================
+   6. TABLETS UPRIGHT
+   The phone layout (see "Compact" in 1b), grown to the screen: same arrangement, larger type and spacing.
+========================================= */
+@media (orientation: portrait) and (min-width: 600px) and (max-width: 1100px) {
+  /* the reel */
+  .mobile-section-header { padding: 0 6vw; margin-bottom: 3rem; }
+  .mobile-section-header p { font-size: 0.85rem; }
+  .scroll-wrapper { padding: 0 6vw; gap: 4rem; }
+  .card-info h2 { font-size: clamp(3rem, 6.5vw, 4.5rem); }
+  .card-role { font-size: 0.8rem; }
+
+  /* services */
+  .services-section { padding: 9vh 6vw; }
+  .services-label { font-size: 0.9rem; }
+  .services-statement { font-size: clamp(2.75rem, 6.5vw, 4.25rem); }
+  .services-bento-grid.modern-asymmetric-grid { gap: 2rem; padding: 0; }
+  .service-card.modern-card { min-height: 360px; padding: 2.5rem; border-radius: 28px; }
+  .modern-card-title { font-size: clamp(3rem, 7vw, 4.75rem); }
+  .modern-card-num { font-size: 1.15rem; }
+
+  /* footer */
+  .reveal-footer { padding: 7vh 7vw 5vh; }
 }

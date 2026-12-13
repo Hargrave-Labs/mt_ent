@@ -99,7 +99,8 @@ const HorizontalReel = () => {
             window.dispatchEvent(new Event('mt:horizontal-reel-ready'));
         };
 
-        if (window.innerWidth < 768) {
+        // stacked (phones and every touch screen, matching the CSS): no sideways pin
+        if (window.matchMedia('(max-width: 767px), (hover: none) and (pointer: coarse)').matches) {
             emitReady();
             return;
         }
