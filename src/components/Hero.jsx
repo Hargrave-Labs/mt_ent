@@ -1,14 +1,28 @@
 import React, { useEffect, useRef } from 'react';
-import { MapPin, Film, Eye } from 'lucide-react';
 import gsap from 'gsap';
-import MagneticButton from './MagneticButton';
+import Viewfinder from './Viewfinder';
+import MobileMenu from './MobileMenu';
 import mtLogo from '../assets/MT_white.png';
+
+// Tells the Viewfinder the studio has flooded with light: the film starts rolling and its frame flies in.
+// instant = repeat visit, everything is already in place.
+const lightsOn = (instant = false) => {
+    window.__mtHeroLit = instant ? 'instant' : true;
+    window.dispatchEvent(new CustomEvent('mt:hero-lit', { detail: { instant } }));
+};
+
+const NAV = [
+    { href: '#portfolio', label: 'The Reel' },
+    { href: '#services', label: 'Services' },
+    { href: '#about', label: 'About Us' },
+    { href: '#contact', label: "Let's create" },
+];
 
 const Hero = () => {
     const containerRef = useRef(null);
 
     const handleNavClick = (e, targetId) => {
-        e.preventDefault();
+        e?.preventDefault();
 
         if (targetId === '#contact') {
             // The footer is position: fixed underneath the main content reveal.
@@ -32,15 +46,13 @@ const Hero = () => {
     };
 
     useEffect(() => {
+        let releaseHold = () => {};
         // 2. Hero "Lights On" Cinematic Intro Animation
         const ctx = gsap.context(() => {
             const introPlayed = sessionStorage.getItem('mt_intro_played');
 
             if (introPlayed) {
                 gsap.set('.header', { opacity: 1, y: 0 });
-                gsap.set('.float-word', { opacity: 1, y: '0%' });
-                gsap.set('.bio-grid', { opacity: 1, y: 0 });
-                gsap.set('.cta-group', { opacity: 1, y: 0 });
                 gsap.set('.studio-light', { opacity: 0.4 });
                 gsap.set('.left .diffuser-screen', { fill: '#ffffff' });
                 gsap.set('.left .light-beam', { opacity: 0.8 });
@@ -51,11 +63,9 @@ const Hero = () => {
                 gsap.set('.light-wipe', { opacity: 0, scale: 3.5 });
                 gsap.set('.light-beam', { opacity: 0.02, mixBlendMode: 'normal' });
                 gsap.set(document.querySelector('.void-bg'), { opacity: 0 });
+                lightsOn(true);
             } else {
                 gsap.set('.header', { opacity: 0, y: 30 });
-                gsap.set('.float-word', { opacity: 0, y: '115%' });
-                gsap.set('.bio-grid', { opacity: 0, y: 30 });
-                gsap.set('.cta-group', { opacity: 0, y: 30 });
                 gsap.set(document.querySelector('.reveal-footer'), { opacity: 0 });
 
                 const tl = gsap.timeline({
@@ -63,25 +73,20 @@ const Hero = () => {
                     onComplete: () => sessionStorage.setItem('mt_intro_played', 'true')
                 });
 
-                const isMobile = window.innerWidth < 768;
-
-                if (isMobile) {
-                    // Simplified mobile intro — skip flicker, just fade in
-                    tl.set('.studio-light', { opacity: 0 })
-                      .set('.light-wipe', { opacity: 0 })
-                      .to(document.querySelector('.home-content'), { backgroundColor: 'var(--bg-light)', duration: 0.3 }, 0)
-                      .to('.light-theme-bg', { opacity: 1, duration: 0.3 }, 0)
-                      .set('.light-theme-bg', { position: 'absolute' })
-                      .set(document.querySelector('.void-bg'), { opacity: 0 })
-                      .to('.light-beam', { opacity: 0.02, mixBlendMode: 'normal', duration: 0.3 }, 0)
-                      .to('.header', { opacity: 1, y: 0, duration: 0.8, ease: "expo.out" }, 0.1)
-                      .to('.float-word', { opacity: 1, y: '0%', stagger: 0.04, duration: 0.8, ease: "expo.out" }, 0.15)
-                      .to('.bio-grid', { opacity: 1, y: 0, duration: 0.8, ease: "expo.out" }, 0.25)
-                      .to('.cta-group', { opacity: 1, y: 0, duration: 0.8, ease: "expo.out" }, 0.3)
-                      .to(document.querySelector('.reveal-footer'), { opacity: 1, duration: 0.4 });
-                } else {
+                // phones get the same studio intro as desktop: flicker, then the wipe
 
                 tl.to('.studio-light', { opacity: 0.4, duration: 0.6, ease: "power2.inOut" });
+
+                // Softboxes wait in the dark until the strip's photos are loaded, so the flicker has
+                // frames to catch. ponytail: 1.8s cap so a slow network never strands the intro.
+                tl.call(() => {
+                    if (window.__mtStripReady) return;
+                    tl.pause();
+                    const go = () => { releaseHold(); tl.play(); };
+                    const timer = setTimeout(go, 1800);
+                    releaseHold = () => { clearTimeout(timer); window.removeEventListener('mt:strip-ready', go); };
+                    window.addEventListener('mt:strip-ready', go);
+                });
 
                 // Realistic LED flicker
                 const flickerTl = gsap.timeline();
@@ -110,7 +115,10 @@ const Hero = () => {
                     .to('.right .diffuser-screen', { fill: '#ffffff', duration: 0.12 }, "+=0.05")
                     .to('.right .light-beam', { opacity: 1, duration: 0.12 }, "<");
 
-                tl.add(flickerTl, "+=0.1");
+                // the Viewfinder lets the flicker catch the letters from here
+                tl.addLabel("flicker", "+=0.1")
+                    .call(() => window.dispatchEvent(new Event('mt:hero-dark')), null, "flicker")
+                    .add(flickerTl, "flicker");
 
                 // The Reveal Wipe
                 tl.addLabel("wipeStart", "-=0.2");
@@ -126,11 +134,10 @@ const Hero = () => {
                     .to(document.querySelector('.reveal-footer'), { opacity: 1, duration: 0.6, ease: 'power2.out' });
 
                 // Typography Stagger
-                tl.to('.header', { opacity: 1, y: 0, duration: 1.4, ease: "expo.out" }, "wipeStart+=1.2")
-                    .to('.float-word', { opacity: 1, y: '0%', stagger: 0.06, duration: 1.4, ease: "expo.out" }, "wipeStart+=1.3")
-                    .to('.bio-grid', { opacity: 1, y: 0, duration: 1.4, ease: "expo.out" }, "wipeStart+=1.5")
-                    .to('.cta-group', { opacity: 1, y: 0, duration: 1.4, ease: "expo.out" }, "wipeStart+=1.6");
-                } // end else (desktop)
+                // the flicker already flashed the frames (Viewfinder reads the beams); the flood rolls the film
+                // everything lands with the flood (the room turns white at +0.5), in one move
+                tl.call(lightsOn, null, "wipeStart+=0.45")
+                    .to('.header', { opacity: 1, y: 0, duration: 0.9, ease: "expo.out" }, "wipeStart+=0.45");
             }
 
             // 4. Parallax Hero Background Interactions
@@ -152,7 +159,11 @@ const Hero = () => {
             };
         }, containerRef);
 
-        return () => ctx.revert();
+        return () => {
+            releaseHold();
+            ctx.revert();
+            window.__mtHeroLit = false;
+        };
     }, []);
 
     return (
@@ -210,34 +221,16 @@ const Hero = () => {
                             <span className="logo-text">MT Entertainment</span>
                         </div>
                         <nav className="nav-links">
-                            <a href="#portfolio" className="nav-link" onClick={(e) => handleNavClick(e, '#portfolio')}>The Reel</a>
-                            <a href="#services" className="nav-link" onClick={(e) => handleNavClick(e, '#services')}>Services</a>
-                            <a href="#about" className="nav-link" onClick={(e) => handleNavClick(e, '#about')}>About Us</a>
-                            <a href="#contact" className="nav-link" onClick={(e) => handleNavClick(e, '#contact')}>Let's create</a>
+                            {NAV.map((l) => (
+                                <a key={l.href} href={l.href} className="nav-link" onClick={(e) => handleNavClick(e, l.href)}>{l.label}</a>
+                            ))}
                         </nav>
+                        <MobileMenu links={NAV} onNavigate={(target) => handleNavClick(null, target)} />
                     </header>
-
-                    <div className="hero-content">
-                        <div className="text-wrapper">
-                            <h1 className="headline" id="main-headline">
-                                <span className="line"><span className="word initial-visible">Cinematic</span> <span className="word playfair initial-visible">craft</span></span>
-                                <span className="line"><span className="word float-word">for</span> <span className="word float-word">modern</span> <span className="word playfair float-word">storytellers.</span></span>
-                            </h1>
-
-                            <div className="bio-grid">
-                                <div className="bio-item"><Film /><span>Cinematography</span></div>
-                                <div className="bio-item"><MapPin /><span>Melbourne</span></div>
-                                <div className="bio-item"><Eye /><span>High Edit</span></div>
-                            </div>
-
-                            <div className="cta-group" id="cta-group">
-                                <MagneticButton className="cta-secondary" onClick={(e) => handleNavClick(e, '#contact')}>
-                                    <span className="btn-text">Let's create</span>
-                                </MagneticButton>
-                            </div>
-                        </div>
-                    </div>
                 </main>
+
+                <h1 className="sr-only">MT Entertainment: cinematic craft for modern storytellers. Cinematography, photography and event films in Melbourne.</h1>
+                <Viewfinder onCreate={(e) => handleNavClick(e, '#contact')} />
             </section>
         </div>
     );
