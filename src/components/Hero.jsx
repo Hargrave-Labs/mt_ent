@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import gsap from 'gsap';
 import Viewfinder from './Viewfinder';
+import MobileMenu from './MobileMenu';
 import mtLogo from '../assets/MT_white.png';
 
 // Tells the Viewfinder the studio has flooded with light: the film starts rolling and its frame flies in.
@@ -10,11 +11,18 @@ const lightsOn = (instant = false) => {
     window.dispatchEvent(new CustomEvent('mt:hero-lit', { detail: { instant } }));
 };
 
+const NAV = [
+    { href: '#portfolio', label: 'The Reel' },
+    { href: '#services', label: 'Services' },
+    { href: '#about', label: 'About Us' },
+    { href: '#contact', label: "Let's create" },
+];
+
 const Hero = () => {
     const containerRef = useRef(null);
 
     const handleNavClick = (e, targetId) => {
-        e.preventDefault();
+        e?.preventDefault();
 
         if (targetId === '#contact') {
             // The footer is position: fixed underneath the main content reveal.
@@ -224,11 +232,11 @@ const Hero = () => {
                             <span className="logo-text">MT Entertainment</span>
                         </div>
                         <nav className="nav-links">
-                            <a href="#portfolio" className="nav-link" onClick={(e) => handleNavClick(e, '#portfolio')}>The Reel</a>
-                            <a href="#services" className="nav-link" onClick={(e) => handleNavClick(e, '#services')}>Services</a>
-                            <a href="#about" className="nav-link" onClick={(e) => handleNavClick(e, '#about')}>About Us</a>
-                            <a href="#contact" className="nav-link" onClick={(e) => handleNavClick(e, '#contact')}>Let's create</a>
+                            {NAV.map((l) => (
+                                <a key={l.href} href={l.href} className="nav-link" onClick={(e) => handleNavClick(e, l.href)}>{l.label}</a>
+                            ))}
                         </nav>
+                        <MobileMenu links={NAV} onNavigate={(target) => handleNavClick(null, target)} />
                     </header>
                 </main>
 

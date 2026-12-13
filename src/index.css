@@ -568,6 +568,28 @@ html.hash-jump-pending .reveal-footer {
   .vf-cta { padding: 0 1rem; white-space: nowrap; }
 }
 
+/* phones upright: the promise centred, and Let's create on the M/T baseline between the letters */
+@media (max-width: 767px) and (orientation: portrait) {
+  .vf-frame { bottom: 1.25rem; }
+  .vf-letter { bottom: 1rem; }
+
+  .vf-bottom {
+    left: var(--g);
+    right: var(--g);
+    bottom: 2.2rem;
+    align-items: center;
+    gap: 1.6rem;
+  }
+
+  .vf-promise {
+    max-width: 20rem;
+    text-align: center;
+    text-wrap: balance;
+  }
+
+  .vf-cta { height: 2.75rem; padding: 0 clamp(0.9rem, 7vw - 0.8rem, 1.6rem); }
+}
+
 /* short phones (in-app browsers, Safari with toolbars): Nel's formula, lift the strip and size it
    from the height that's left so it clears the bottom row */
 @media (max-width: 767px) and (max-height: 799px) {
@@ -594,6 +616,222 @@ html.hash-jump-pending .reveal-footer {
   .vf-promise { margin-left: 3.8rem; font-size: 0.85rem; max-width: 21rem; }
   .vf-actions { margin-right: 2.6rem; }
   .vf-cta { height: 2.6rem; padding: 0 1.4rem; }
+}
+
+/* =========================================
+   1c. MOBILE MENU (MobileMenu.jsx)
+   The studio floods out of the icon; brackets frame the menu like the hero.
+========================================= */
+.menu-toggle {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-right: -10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-dark);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.menu-toggle:focus-visible {
+  outline: 1.5px solid currentColor;
+  outline-offset: -4px;
+}
+
+@media (max-width: 768px) {
+  .menu-toggle { display: inline-flex; }
+}
+
+.menu-icon {
+  position: relative;
+  width: 26px;
+  height: 10px;
+}
+
+.menu-icon i {
+  position: absolute;
+  right: 0;
+  height: 1.5px;
+  background: currentColor;
+  transition: transform 0.5s cubic-bezier(0.76, 0, 0.24, 1), width 0.5s cubic-bezier(0.76, 0, 0.24, 1), top 0.5s cubic-bezier(0.76, 0, 0.24, 1);
+}
+
+.menu-icon i:nth-child(1) { top: 0; width: 100%; }
+.menu-icon i:nth-child(2) { top: calc(100% - 1.5px); width: 62%; }
+
+/* the close icon arrives as the burger and crosses as the light lands */
+.menu-icon.is-open i { animation: menu-cross 0.55s cubic-bezier(0.76, 0, 0.24, 1) 0.3s both; }
+.menu-icon.is-open i:nth-child(2) { animation-name: menu-cross-b; }
+
+@keyframes menu-cross {
+  from { top: 0; width: 100%; transform: none; }
+  to { top: calc(50% - 0.75px); width: 100%; transform: rotate(45deg); }
+}
+
+@keyframes menu-cross-b {
+  from { top: calc(100% - 1.5px); width: 62%; transform: none; }
+  to { top: calc(50% - 0.75px); width: 100%; transform: rotate(-45deg); }
+}
+
+html.menu-open,
+html.menu-open body {
+  overflow: hidden;
+}
+
+.mobile-menu {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  padding: 2rem 2rem calc(1.75rem + env(safe-area-inset-bottom));
+  overflow: hidden;
+  background: var(--bg-dark);
+  color: var(--text-light);
+  overscroll-behavior: contain;
+}
+
+/* the softbox's spill, from the corner the light came in */
+.mm-glow {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(120% 70% at 100% 0%, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0) 55%),
+    radial-gradient(80% 50% at 0% 100%, rgba(210, 180, 140, 0.08) 0%, rgba(210, 180, 140, 0) 60%);
+  pointer-events: none;
+}
+
+.mm-scope {
+  position: absolute;
+  inset: 1rem;
+  pointer-events: none;
+}
+
+.mm-scope i {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+}
+
+.mm-scope i:nth-child(1) { top: 0; left: 0; border-right: 0; border-bottom: 0; }
+.mm-scope i:nth-child(2) { top: 0; right: 0; border-left: 0; border-bottom: 0; }
+.mm-scope i:nth-child(3) { bottom: 0; left: 0; border-right: 0; border-top: 0; }
+.mm-scope i:nth-child(4) { bottom: 0; right: 0; border-left: 0; border-top: 0; }
+
+.mm-top {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 40px;
+}
+
+.mm-top .menu-toggle {
+  display: inline-flex;
+  color: var(--text-light);
+}
+
+.mm-brand {
+  font-family: 'Playfair Display', serif;
+  font-style: italic;
+  font-size: 1.2rem;
+  letter-spacing: -0.01em;
+}
+
+.mm-nav {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+}
+
+.mm-nav ul {
+  width: 100%;
+  list-style: none;
+}
+
+.mm-nav li {
+  position: relative;
+}
+
+.mm-nav a {
+  display: flex;
+  align-items: baseline;
+  gap: 1.1rem;
+  padding: 0.85rem 0 0.75rem;
+  color: inherit;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mm-mask {
+  display: inline-block;
+  overflow: hidden;
+  padding: 0 0.12em 0.08em 0; /* room for the italic's overhang and descenders */
+}
+
+.mm-mask > span {
+  display: inline-block;
+}
+
+.mm-num {
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.22em;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.mm-label {
+  font-family: 'Playfair Display', serif;
+  font-style: italic;
+  font-size: clamp(2.3rem, 11vw, 3.4rem);
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  transition: color 0.3s ease, transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.mm-nav a:active .mm-label,
+.mm-nav a:focus-visible .mm-label {
+  color: var(--accent);
+}
+
+.mm-nav a:focus-visible {
+  outline: none;
+}
+
+.mm-rule {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: block;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.14);
+  transform-origin: left center;
+}
+
+.mm-foot {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: 0.58rem;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu-icon.is-open i { animation-duration: 0.01s; animation-delay: 0s; }
 }
 
 /* =========================================
