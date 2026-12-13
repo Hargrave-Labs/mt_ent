@@ -8,12 +8,16 @@ import { AnimatePresence, motion as Motion, useReducedMotion } from 'framer-moti
 
 const EASE = [0.76, 0, 0.24, 1];   // in-out, the same weight as the hero's power3.inOut
 const OUT = [0.16, 1, 0.3, 1];     // the site's expo-out
-// The wipe grows from the menu icon's centre. Pixels only: framer can't tween a calc() origin and
-// would snap the circle open and shut instead.
-const iris = () => {
-    const x = innerWidth - 44, y = 52;
+// The wipe grows from the menu icon's centre, wherever the header puts it (tablets sit it further in).
+// Pixels only: framer can't tween a calc() origin and would snap the circle open and shut instead.
+const iris = (el) => {
+    const b = el?.getBoundingClientRect();
+    const x = b ? b.left + b.width / 2 : innerWidth - 44, y = b ? b.top + b.height / 2 : 52;
     return { x, y, r: Math.ceil(Math.hypot(x, innerHeight - y)) + 8 };
 };
+
+// the same split as the CSS: phones and portrait tablets get this menu, wider screens the nav links
+const COMPACT = '(max-width: 767px), (orientation: portrait) and (max-width: 1100px)';
 
 const sheet = {
     closed: ({ x, y }) => ({ clipPath: `circle(0px at ${x}px ${y}px)`, transition: { duration: 0.45, ease: EASE, staggerChildren: 0.015, staggerDirection: -1 } }), // links drop as the light pulls back
@@ -47,7 +51,7 @@ export function MenuIcon({ open, ...props }) {
 
 export default function MobileMenu({ links, onNavigate }) {
     const [open, setOpen] = useState(false);
-    const [origin, setOrigin] = useState(iris);
+    const [origin, setOrigin] = useState(() => iris());
     const pending = useRef(null);
     const toggle = useRef(null);
     const closeBtn = useRef(null);
@@ -69,8 +73,8 @@ export default function MobileMenu({ links, onNavigate }) {
         html.classList.add('menu-open');
         closeBtn.current?.focus({ preventScroll: true });
         const key = (e) => e.key === 'Escape' && close();
-        const wide = matchMedia('(min-width: 769px)');
-        const onWide = (e) => e.matches && close();
+        const wide = matchMedia(COMPACT);
+        const onWide = (e) => !e.matches && close();
         addEventListener('keydown', key);
         wide.addEventListener('change', onWide);
         return () => {
@@ -105,7 +109,7 @@ export default function MobileMenu({ links, onNavigate }) {
                 aria-label="Open menu"
                 aria-expanded={open}
                 aria-controls="mobile-menu"
-                onClick={() => { setOrigin(iris()); setOpen(true); }}
+                onClick={() => { setOrigin(iris(toggle.current)); setOpen(true); }}
             >
                 <MenuIcon open={false} />
             </button>
