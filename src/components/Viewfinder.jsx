@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import MagneticButton from './MagneticButton';
-import { client } from '../sanityClient';
+import { initialShots, freshShots, sameShots, thumb, loadImage, lite } from '../lib/heroStripData';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -11,31 +11,21 @@ gsap.registerPlugin(ScrollTrigger);
 // DOM cards drive WebGL planes; drag, wheel, scroll and an idle step move the strip;
 // velocity bends and RGB-splits the frames; the hero pins so scrolling slides the strip first.
 // Milan's twist: his softboxes light it. Each LED flicker flashes the frames, the wipe floods them.
+//
+// Slow networks: every frame starts as its blurred preview (it comes with the list, no request), so the
+// flicker always has pictures to catch. Each photo then "develops" in: it pulls focus out of the blur,
+// in order from the centre out, whatever order the network delivers them. While the studio waits in
+// the dark for the photos, a focus reticle hunts in the centre, and locks when the lights come up.
 
-// Milan picks the strip in Studio: "Show in homepage hero" on a gallery item, in his gallery order.
-// Nothing ticked yet: every 3rd shot of his gallery order, so one shoot can't fill the strip.
-const SHOT = `{
-  _id, category, title,
-  "src": coalesce(image.asset->url, videoThumbnail.asset->url),
-  "dim": coalesce(image.asset->metadata.dimensions, videoThumbnail.asset->metadata.dimensions) { width, height }
-}`;
-const BASE = `_type == "galleryItem" && category in ["Photography", "Cinematography", "Videography"] && defined(coalesce(image, videoThumbnail))`;
-const QUERY = `{
-  "picked": *[${BASE} && showInHero == true] | order(orderRank asc)[0...16] ${SHOT},
-  "auto": *[${BASE}] | order(orderRank asc)[0...60] ${SHOT}
-}`;
-// started at import so the frames are usually loaded before the lights flicker
-const shots = client
-  .fetch(QUERY)
-  .then(({ picked, auto }) => (picked.length
-    ? picked.filter((x) => x.src)
-    : auto
-      .filter((x) => x.src && x.dim && x.dim.width / x.dim.height < 1.9) // cinemascope title cards crop badly to 3:4
-      .filter((_, i) => i % 3 === 0)
-      .slice(0, 16)))
-  .catch((e) => { console.error('Viewfinder:', e); return []; });
+// three.js starts downloading with the page, beside the photos, not after the shot list arrives
+const glModule = import('./viewfinderGL');
+glModule.catch(() => {});
 
-const thumb = (src) => `${src}?h=720&q=75&fit=max&auto=format&fm=jpg`;
+const hexRGB = (hex) => {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
+  const n = m ? parseInt(m[1], 16) : 0x1c1c1c; // no palette: an unexposed slate
+  return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255];
+};
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const canHover = () => matchMedia('(hover: hover)').matches; // touch screens: no sticky hover focus
 // Touch screens scroll the page normally: no pin, and a vertical swipe never moves the strip. Only a
@@ -64,20 +54,24 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(p, 1.0);
 }`;
 
+// DEVELOP: how far (in mip levels) a photo starts out of focus as it develops in over its preview.
+const DEVELOP = 4.5;
+
 const frag = /* glsl */ `
-uniform sampler2D uTex; uniform vec2 uSize; uniform vec2 uImg;
-uniform float uVelocity; uniform float uHover; uniform float uLoaded;
+uniform sampler2D uTex; uniform sampler2D uLq; uniform vec2 uSize; uniform vec2 uImg;
+uniform float uVelocity; uniform float uHover; uniform float uLoaded; uniform float uHasLq;
+uniform float uDevelop; uniform vec3 uBg; uniform float uTime;
 uniform float uBeamL; uniform float uBeamR; uniform float uFlood; uniform float uDof;
 varying vec2 vUv; varying float vNx;
 
 // depth of field: read a blurrier mip, plus 4 diagonal taps so it stays soft instead of blocky
-vec3 tap(vec2 uv, float b) {
+vec3 tap(sampler2D t, vec2 uv, float b) {
   vec2 r = vec2(b * 0.006, b * 0.006 * uSize.x / uSize.y);
-  return (texture2D(uTex, uv, b).rgb
-    + texture2D(uTex, uv + vec2(r.x, r.y), b).rgb
-    + texture2D(uTex, uv + vec2(-r.x, r.y), b).rgb
-    + texture2D(uTex, uv + vec2(r.x, -r.y), b).rgb
-    + texture2D(uTex, uv + vec2(-r.x, -r.y), b).rgb) * 0.2;
+  return (texture2D(t, uv, b).rgb
+    + texture2D(t, uv + vec2(r.x, r.y), b).rgb
+    + texture2D(t, uv + vec2(-r.x, r.y), b).rgb
+    + texture2D(t, uv + vec2(r.x, -r.y), b).rgb
+    + texture2D(t, uv + vec2(-r.x, -r.y), b).rgb) * 0.2;
 }
 
 void main() {
@@ -90,7 +84,17 @@ void main() {
   vec2 off = vec2(dist * e * 0.01, 0.0); // colour split: a hint at the edges, only while moving
   // sharp in the focus brackets, softening toward the sides; hovering a side frame pulls it into focus
   float b = smoothstep(0.18, 0.95, dist) * uDof * (1.0 - uHover);
-  vec3 c = vec3(tap(uv + off, b).r, tap(uv, b).g, tap(uv - off, b).b);
+
+  // until its photo lands, a frame is its blurred preview (or its dominant colour), with a little film grain
+  float d = uDevelop;
+  vec3 lq = mix(uBg, tap(uLq, uv, 2.5), uHasLq);
+  float grain = fract(sin(dot(floor(gl_FragCoord.xy) + fract(uTime) * 97.0, vec2(12.9898, 78.233))) * 43758.5453);
+  lq += (grain - 0.5) * 0.045 * (1.0 - d);
+  // the photo develops in: it fades up out of focus over the preview, then pulls focus
+  float fb = b + (1.0 - d) * ${DEVELOP};
+  vec3 full = vec3(tap(uTex, uv + off, fb).r, tap(uTex, uv, fb).g, tap(uTex, uv - off, fb).b);
+  vec3 c = mix(lq, full, smoothstep(0.0, 0.45, d));
+  c += sin(d * 3.14159) * 0.035; // a breath of exposure as it comes up, like a print in the tray
   c += abs(e) * 0.03;
   c = mix(c, c * 1.22, h * 0.7);
 
@@ -106,11 +110,20 @@ export default function Viewfinder({ onCreate }) {
   const root = useRef(null);
   const canvas = useRef(null);
   const list = useRef(null);
-  const [items, setItems] = useState([]);
+  const [items, setItems] = useState(initialShots);
 
+  // Sanity's answer replaces the snapshot/cache only while nothing is on screen yet (the studio is still
+  // dark), or if there was nothing to show. Later, it's saved for the next visit instead of swapping
+  // photos under the visitor's eyes.
   useEffect(() => {
     let live = true;
-    shots.then((d) => live && setItems(d));
+    freshShots.then((fresh) => {
+      if (!live || !fresh?.length) return;
+      setItems((cur) => {
+        if (sameShots(cur, fresh)) return cur;
+        return !cur.length || (!window.__mtHeroDark && !window.__mtHeroLit) ? fresh : cur;
+      });
+    });
     return () => { live = false; };
   }, []);
 
@@ -132,6 +145,45 @@ export default function Viewfinder({ onCreate }) {
     const beams = ['left', 'right'].map((side) => host.querySelector(`.studio-light.${side} .light-beam`));
     let catching = null;
     const stopCatching = () => { if (catching) gsap.ticker.remove(catching); catching = null; };
+
+    // Waiting in the dark for the photos: past a beat, a focus reticle hunts in the centre, a lens searching,
+    // and locks as the softboxes fire. A fast connection never sees it.
+    const af = el.querySelector('.vf-af');
+    let hunt = null;
+    const huntTimer = window.__mtHeroLit || window.__mtHeroDark ? 0 : setTimeout(() => {
+      if (window.__mtHeroDark || window.__mtHeroLit) return;
+      ctx.add(() => {
+        gsap.set(af, { visibility: 'visible' });
+        gsap.fromTo(af, { opacity: 0 }, { opacity: 0.8, duration: 0.7, ease: 'power2.out' });
+        if (still) {
+          hunt = gsap.to(af, { opacity: 0.35, duration: 1.4, yoyo: true, repeat: -1, ease: 'sine.inOut', delay: 0.7 });
+          return;
+        }
+        // overshoot, undershoot, settle, doubt: the rhythm of contrast-detect autofocus
+        hunt = gsap.timeline({ repeat: -1, repeatDelay: 0.35 })
+          .to(af, { scale: 1.12, duration: 0.5, ease: 'sine.inOut' })
+          .to(af, { scale: 0.93, duration: 0.65, ease: 'sine.inOut' })
+          .to(af, { scale: 1.04, duration: 0.4, ease: 'sine.inOut' })
+          .to(af, { scale: 0.985, duration: 0.3, ease: 'sine.inOut' })
+          .to(af, { scale: 1, duration: 0.25, ease: 'sine.out' });
+      });
+    }, 1100);
+    // the lights are coming up: snap into focus, confirm, and get out of the way
+    const lock = () => {
+      clearTimeout(huntTimer);
+      if (!hunt) return;
+      hunt.kill();
+      hunt = null;
+      ctx.add(() => {
+        gsap.killTweensOf(af);
+        gsap.timeline()
+          .to(af, { scale: 1, opacity: 1, duration: 0.14, ease: 'power3.out' })
+          .to(af, { opacity: 0, scale: 0.97, duration: 0.45, ease: 'power2.in' }, '+=0.15')
+          .set(af, { visibility: 'hidden' });
+      });
+    };
+    addEventListener('mt:hero-dark', lock, { once: true });
+    addEventListener('mt:hero-lit', lock, { once: true });
 
     // the softboxes have started flickering: the letters show only where their light falls
     const onDark = () => {
@@ -181,6 +233,9 @@ export default function Viewfinder({ onCreate }) {
     return () => {
       removeEventListener('mt:hero-dark', onDark);
       removeEventListener('mt:hero-lit', onLit);
+      removeEventListener('mt:hero-dark', lock);
+      removeEventListener('mt:hero-lit', lock);
+      clearTimeout(huntTimer);
       stopCatching();
       ctx.revert();
     };
@@ -199,7 +254,7 @@ export default function Viewfinder({ onCreate }) {
     const beamL = host.querySelector('.studio-light.left .light-beam');
     const beamR = host.querySelector('.studio-light.right .light-beam');
     const studio = document.querySelector('.light-theme-bg');
-    const s = { target: 0, pos: 0, vel: 0, drag: false, lastX: 0, half: 0, scroll: scrollY, visible: true, rolling: false, lastInput: 0, lastStep: 0, locked: '', glide: null };
+    const s = { target: 0, pos: 0, vel: 0, drag: false, lastX: 0, half: 0, scroll: scrollY, visible: true, rolling: false, lastInput: 0, lastStep: 0, locked: '', glide: null, centre: 0 };
     // Card boxes are measured once per resize, not read back every frame: the loop writes the track's
     // transform and then would force a layout per card per frame, which phones feel most.
     // A card's box on screen is its cached spot, shifted by the strip position.
@@ -214,8 +269,118 @@ export default function Viewfinder({ onCreate }) {
     const box = (i) => { const c = L.cards[i]; const left = c.x - s.pos; return { left, right: left + c.w, width: c.w, height: c.ht, mid: left + c.w / 2 }; };
     measure();
 
-    // three.js loads beside the intro instead of in the first bundle
-    let dead = false, gl = null, noGL = false;
+    let dead = false, gl = null, noGL = false, THREE = null;
+    // the frames can be seen from the moment the softboxes start flickering
+    const onScreen = () => !!(window.__mtHeroDark || window.__mtHeroLit);
+
+    // ---- photos: previews at once, full photos in the order they'll be seen ----
+    // One group per photo. The loop's copies share its textures and uniforms (the same uniform objects in
+    // every copy's material), so a photo develops in once, everywhere it appears.
+    const byThumb = new Map(items.map((it) => [thumb(it.src), it]));
+    const groups = new Map();
+    lis.forEach((li) => {
+      const src = li.dataset.src;
+      if (groups.has(src)) { groups.get(src).lis.push(li); return; }
+      const it = byThumb.get(src) || {};
+      groups.set(src, {
+        src, lis: [li], it, bg: hexRGB(it.bg),
+        lq: null, lqSettled: !it.lqip, // no preview: the frame is a slate of its dominant colour
+        full: null, settled: false, onGpu: false, developed: false, dist: Infinity,
+        u: null, // its uniforms, once WebGL is up
+      });
+    });
+
+    // The frames that matter: on screen at rest (the flicker shows them; the studio waits for these), then
+    // where the roll lands (seen a second or two later). They load first; the rest follow in the order the
+    // roll passes them.
+    const seen = (P, pad) => lis
+      .filter((_, i) => { const c = L.cards[i], left = c.x - P, m = pad * c.w; return left < innerWidth + m && left + c.w > -m; })
+      .map((li) => li.dataset.src);
+    const atRest = seen(s.pos, 0);
+    const landing = still ? [] : seen(s.half * 0.5, 1); // a card of margin: the magnetic pull shifts it
+    const heroSet = [...new Set(atRest)].map((src) => groups.get(src));
+    // already lit (a repeat visit): the strip rolls straight on, so where it lands comes first
+    const first = window.__mtHeroLit ? [...landing, ...atRest] : [...atRest, ...landing];
+    const order = [...new Set([...first, ...lis.map((li) => li.dataset.src)])].map((src) => groups.get(src));
+
+    // Hero holds the lights in the dark for these: previews (so the flicker has pictures to catch),
+    // then the photos themselves (a failed one counts: its preview stands in)
+    const checkReady = () => {
+      if (dead) return;
+      if (!window.__mtStripPlaceholders && heroSet.every((g) => g.lqSettled)) {
+        window.__mtStripPlaceholders = true;
+        dispatchEvent(new Event('mt:strip-placeholders'));
+      }
+      if (!window.__mtStripReady && heroSet.every((g) => g.settled)) {
+        window.__mtStripReady = true;
+        dispatchEvent(new Event('mt:strip-ready'));
+      }
+    };
+
+    // no WebGL (yet): the <img>s show, over a blurred preview in CSS
+    const showDom = (g) => {
+      if (gl || !g.full) return;
+      g.lis.forEach((li) => { const img = li.querySelector('img'); if (img && !img.getAttribute('src')) img.src = g.src; });
+    };
+
+    const texture = (img, mips) => {
+      const t = new THREE.Texture(img);
+      t.minFilter = mips ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; // mips: the blur reads them, and downscaled frames stop shimmering
+      t.generateMipmaps = mips;
+      t.needsUpdate = true;
+      gl.renderer.initTexture(t); // upload now, not on the frame it first shows
+      return t;
+    };
+    const fadeIn = (u) => {
+      if (u.uLoaded.value) return;
+      if (onScreen()) gsap.to(u.uLoaded, { value: 1, duration: 0.5, ease: 'power2.out' });
+      else u.uLoaded.value = 1;
+    };
+    const attachLq = (g) => {
+      if (!gl || !g.lq) return;
+      g.u.uLq.value = texture(g.lq, false);
+      g.u.uHasLq.value = 1;
+      fadeIn(g.u);
+    };
+    // Photos go up to the GPU one per frame from tick (an upload plus its mips can cost a phone a frame),
+    // and once there, tick decides when each develops in
+    const uploads = [];
+    const attachFull = (g) => {
+      if (!gl || !g.full || g.onGpu) return;
+      g.u.uTex.value = texture(g.full, true);
+      g.u.uImg.value.set(g.full.naturalWidth, g.full.naturalHeight);
+      g.onGpu = true;
+      fadeIn(g.u);
+    };
+
+    groups.forEach((g) => {
+      if (!g.it.lqip) return;
+      loadImage(g.it.lqip).then(
+        (img) => { if (dead) return; g.lq = img; attachLq(g); },
+        () => {},
+      ).finally(() => { if (dead) return; g.lqSettled = true; checkReady(); });
+    });
+    checkReady();
+
+    // a few at a time, so on a thin connection the frames that show finish first instead of all crawling
+    let nextLoad = 0;
+    const pump = () => {
+      if (dead || nextLoad >= order.length) return;
+      const g = order[nextLoad++];
+      loadImage(g.src).then(
+        (img) => { g.full = img; },
+        (e) => console.warn(e.message),
+      ).finally(() => {
+        if (dead) return;
+        g.settled = true;
+        pump();
+        checkReady();
+        if (g.full) { uploads.push(g); showDom(g); }
+      });
+    };
+    for (let k = 0; k < (lite ? 3 : 4); k++) pump();
+
+    // ---- WebGL: three.js has been downloading since the page loaded ----
     const hovers = [];
     let vw = 0, vh = 0;
     const resize = () => {
@@ -228,10 +393,12 @@ export default function Viewfinder({ onCreate }) {
       gl.camera.fov = (2 * Math.atan(height / 2 / 800) * 180) / Math.PI;
       gl.camera.updateProjectionMatrix();
       gl.renderer.setSize(width, height, false);
-      gl.meshes.forEach((m) => m.mat.uniforms.uScreen.value.set(width, height));
+      gl.shared.uScreen.value.set(width, height);
     };
-    import('./viewfinderGL').then((THREE) => {
+    const fallBack = () => { noGL = true; groups.forEach(showDom); };
+    glModule.then((mod) => {
       if (dead) return;
+      THREE = mod;
       try {
         // at 2x the pixels already hide jaggies: MSAA there only costs phones fill rate and battery
         const renderer = new THREE.WebGLRenderer({ canvas: canvas.current, antialias: devicePixelRatio < 2, alpha: true, powerPreference: 'high-performance' });
@@ -240,39 +407,30 @@ export default function Viewfinder({ onCreate }) {
         const camera = new THREE.PerspectiveCamera(45, 1, 1, 3000);
         camera.position.z = 800;
         const geo = new THREE.PlaneGeometry(1, 1, 24, 24);
-        const loader = new THREE.TextureLoader();
-        // the loop repeats every card: load each photo once and share it across its copies
-        const bySrc = new Map();
-        let loaded = 0;
-        const meshes = lis.map((li) => {
+        // the same for every frame: the studio's light, the strip's speed, the lens
+        const shared = {
+          uScreen: { value: new THREE.Vector2(1, 1) }, uVelocity: { value: 0 }, uTime: { value: 0 },
+          uBeamL: { value: 0 }, uBeamR: { value: 0 }, uFlood: { value: 0 },
+          uCurve: { value: CURVE }, uDof: { value: DOF },
+        };
+        gl = { renderer, scene, camera, geo, shared, meshes: [] };
+        groups.forEach((g) => {
+          const [w, h] = g.it.dim ? [g.it.dim.width, g.it.dim.height] : [3, 4]; // the preview crops like the photo
+          g.u = {
+            uTex: { value: null }, uLq: { value: null }, uHasLq: { value: 0 }, uImg: { value: new THREE.Vector2(w, h) },
+            uBg: { value: new THREE.Vector3(...g.bg) }, uDevelop: { value: 0 },
+            uLoaded: { value: g.it.lqip ? 0 : 1 }, // a slate shows at once; a preview fades in when it decodes
+          };
+          attachLq(g);
+          // landed before WebGL did: it may already be showing sharp in the <img>, so no develop
+          if (g.full && el.classList.contains('is-lit')) { attachFull(g); g.u.uDevelop.value = 1; g.developed = true; }
+        });
+        gl.meshes = lis.map((li) => {
+          const g = groups.get(li.dataset.src);
           const mat = new THREE.ShaderMaterial({
             vertexShader: vert, fragmentShader: frag, transparent: true,
-            uniforms: {
-              uTex: { value: null }, uSize: { value: new THREE.Vector2(1, 1) }, uImg: { value: new THREE.Vector2(3, 4) },
-              uScreen: { value: new THREE.Vector2(1, 1) }, uVelocity: { value: 0 },
-              uHover: { value: 0 }, uLoaded: { value: 0 }, uBeamL: { value: 0 }, uBeamR: { value: 0 }, uFlood: { value: 0 },
-              uCurve: { value: CURVE }, uDof: { value: DOF },
-            },
+            uniforms: { ...shared, ...g.u, uSize: { value: new THREE.Vector2(1, 1) }, uHover: { value: 0 } },
           });
-          const src = li.dataset.src;
-          if (bySrc.has(src)) bySrc.get(src).push(mat);
-          else {
-            bySrc.set(src, [mat]);
-            loader.load(src, (t) => {
-              if (dead) return;
-              t.minFilter = THREE.LinearMipmapLinearFilter; // mips: the blur reads them, and downscaled frames stop shimmering
-              bySrc.get(src).forEach((m) => {
-                m.uniforms.uTex.value = t;
-                m.uniforms.uImg.value.set(t.image.width, t.image.height);
-                gsap.to(m.uniforms.uLoaded, { value: 1, duration: 0.4 });
-              });
-              // Hero holds the lights in the dark until this, so the flicker has frames to catch
-              if (++loaded === bySrc.size) {
-                window.__mtStripReady = true;
-                dispatchEvent(new Event('mt:strip-ready'));
-              }
-            });
-          }
           const mesh = new THREE.Mesh(geo, mat);
           scene.add(mesh);
           const on = () => gsap.to(mat.uniforms.uHover, { value: 1, duration: 0.7, ease: 'sine.out' });
@@ -282,15 +440,16 @@ export default function Viewfinder({ onCreate }) {
             li.addEventListener('pointerleave', off);
             hovers.push([li, on, off]);
           }
-          return { li, mesh, mat };
+          return { li, mesh, mat, g };
         });
-        gl = { renderer, scene, camera, geo, meshes };
         el.classList.add('gl-on');
         resize();
       } catch {
-        noGL = true; // no WebGL (e.g. Chrome with graphics acceleration off): the CSS fallback in tick takes over
+        gl = null;
+        fallBack(); // no WebGL (e.g. Chrome with graphics acceleration off): the CSS fallback in tick takes over
       }
-    }).catch(() => { noGL = true; });
+    }).catch(fallBack);
+    let lastDevelop = 0;
     addEventListener('resize', resize);
     // the pin holds the hero at its old pixel size until ScrollTrigger refreshes (e.g. a phone turned
     // on its side), so measure again once it has: otherwise the canvas keeps the old shape and stretches
@@ -372,7 +531,10 @@ export default function Viewfinder({ onCreate }) {
         if (dy && scrollDrives) { s.target += dy * 1.3; s.lastInput = now; }
         // idle: glide to the next shot. Tweening the target (not jumping it) eases the start as well as
         // the stop; it adds the change each frame, so the loop wrap and any input still compose with it.
-        if (s.rolling && !s.drag && !s.glide && now - s.lastInput > 2600 && now - s.lastStep > 2000) {
+        // the idle step waits (up to 8s) for the next frame's photo, rather than gliding onto a blur
+        const ahead = groups.get(lis[(s.centre + 1) % lis.length]?.dataset.src);
+        const aheadReady = !ahead || ahead.developed || (ahead.settled && !ahead.full) || !gl || now - s.lastStep > 8000;
+        if (s.rolling && !s.drag && !s.glide && aheadReady && now - s.lastInput > 2600 && now - s.lastStep > 2000) {
           const step = lis[1].offsetLeft - lis[0].offsetLeft;
           const g = { p: 0 };
           let done = 0;
@@ -398,7 +560,7 @@ export default function Viewfinder({ onCreate }) {
       let best = null, bestOff = Infinity;
       lis.forEach((li, i) => {
         const off = box(i).mid - cx;
-        if (Math.abs(off) < Math.abs(bestOff)) { bestOff = off; best = li; }
+        if (Math.abs(off) < Math.abs(bestOff)) { bestOff = off; best = li; s.centre = i; }
       });
       if (!s.drag && !s.glide && Math.abs(s.vel) < 3 && Math.abs(bestOff) > 1) s.target += bestOff * 0.05;
       // focus confirm: the brackets breathe once when a shot settles in the centre
@@ -413,21 +575,42 @@ export default function Viewfinder({ onCreate }) {
         if (noGL) cssLens(cx);
         return;
       }
-      const bl = +beamL?.style.opacity || 0, br = +beamR?.style.opacity || 0, fl = +studio?.style.opacity || 0;
-      gl.meshes.forEach(({ mesh, mat }, i) => {
+      const sh = gl.shared;
+      sh.uBeamL.value = +beamL?.style.opacity || 0;
+      sh.uBeamR.value = +beamR?.style.opacity || 0;
+      sh.uFlood.value = +studio?.style.opacity || 0;
+      sh.uVelocity.value += (s.vel - sh.uVelocity.value) * 0.2;
+      sh.uTime.value = Math.floor(now / 41.7) / 24; // the grain moves at 24 frames a second, like film
+      groups.forEach((g) => { g.dist = Infinity; });
+      gl.meshes.forEach(({ mesh, mat, g }, i) => {
         const r = box(i);
         const on = r.right > -200 && r.left < innerWidth + 200;
         mesh.visible = on;
         if (!on) return;
         mesh.position.set(r.mid - L.w / 2, L.h / 2 - L.top - r.height / 2, 0);
         mesh.scale.set(r.width, r.height, 1);
-        const u = mat.uniforms;
-        u.uSize.value.set(r.width, r.height);
-        u.uVelocity.value += (s.vel - u.uVelocity.value) * 0.2;
-        u.uBeamL.value = bl;
-        u.uBeamR.value = br;
-        u.uFlood.value = fl;
+        mat.uniforms.uSize.value.set(r.width, r.height);
+        g.dist = Math.min(g.dist, Math.abs(r.mid - cx));
       });
+
+      if (uploads.length) attachFull(uploads.shift());
+
+      // Photos that have landed develop in: all at once while nobody can see (the studio is dark, or the
+      // frame is off screen), otherwise one at a time from the centre out, whatever order they arrived in
+      let pick = null;
+      const showing = onScreen();
+      groups.forEach((g) => {
+        if (g.developed || !g.onGpu) return;
+        if (!showing || g.dist === Infinity) { g.developed = true; g.u.uDevelop.value = 1; return; }
+        if (!pick || g.dist < pick.dist) pick = g;
+      });
+      if (pick && now - lastDevelop > 110) {
+        lastDevelop = now;
+        pick.developed = true;
+        gsap.to(pick.u.uDevelop, { value: 1, duration: still ? 0.6 : 1.2, ease: 'power2.out' });
+      }
+      // nothing to see in the dark studio: leave the GPU (and the main thread) to the photos
+      if (!showing) return;
       gl.renderer.render(gl.scene, gl.camera);
     };
     gsap.ticker.add(tick);
@@ -435,6 +618,7 @@ export default function Viewfinder({ onCreate }) {
     return () => {
       dead = true;
       window.__mtStripReady = false;
+      window.__mtStripPlaceholders = false;
       gsap.ticker.remove(tick);
       s.glide?.kill();
       io.disconnect();
@@ -449,10 +633,16 @@ export default function Viewfinder({ onCreate }) {
       track.removeEventListener('click', clk, true);
       track.removeEventListener('focusin', focusIn);
       el.classList.remove('gl-on', 'is-lit', 'is-grabbing');
-      lis.forEach((li) => { li.style.transform = ''; li.style.filter = ''; delete li.dataset.blur; });
+      lis.forEach((li) => { li.style.transform = ''; li.style.filter = ''; delete li.dataset.blur; li.querySelector('img')?.removeAttribute('src'); });
       hovers.forEach(([li, on, off]) => { li.removeEventListener('pointerenter', on); li.removeEventListener('pointerleave', off); });
       if (gl) {
-        gl.meshes.forEach(({ mat }) => { gsap.killTweensOf(mat.uniforms); mat.uniforms.uTex.value?.dispose(); mat.dispose(); });
+        gl.meshes.forEach(({ mat }) => { gsap.killTweensOf(mat.uniforms.uHover); mat.dispose(); });
+        groups.forEach(({ u }) => {
+          if (!u) return;
+          gsap.killTweensOf([u.uLoaded, u.uDevelop]);
+          u.uTex.value?.dispose();
+          u.uLq.value?.dispose();
+        });
         gl.geo.dispose();
         gl.renderer.dispose();
       }
@@ -477,14 +667,24 @@ export default function Viewfinder({ onCreate }) {
           {doubled.map((it, i) => {
             const copy = i >= items.length;
             return (
-              <li key={`${it._id}-${i}`} data-src={thumb(it.src)} data-key={it._id} aria-hidden={copy || undefined}>
+              <li
+                key={`${it._id}-${i}`} data-src={thumb(it.src)} data-key={it._id} aria-hidden={copy || undefined}
+                style={{ '--lqip': it.lqip ? `url("${it.lqip}")` : 'none', '--tone': it.bg || '#1c1c1c' }}
+              >
                 <Link to={`/works/${it.category.toLowerCase()}`} draggable={false} tabIndex={copy ? -1 : 0} aria-label={it.title?.trim() ? `${it.category}: ${it.title.trim()}` : it.category}>
-                  <img src={thumb(it.src)} alt="" crossOrigin="anonymous" draggable={false} loading={i < 10 ? 'eager' : 'lazy'} />
+                  {/* src is set once the photo has loaded (and only if WebGL isn't painting it) */}
+                  <img alt="" crossOrigin="anonymous" draggable={false} />
                 </Link>
               </li>
             );
           })}
         </ul>
+      </div>
+
+      {/* autofocus reticle: hunts in the dark while the photos load, locks as the lights come up */}
+      <div className="vf-af" aria-hidden="true">
+        <div className="scope"><i /><i /><i /><i /></div>
+        <span className="vf-af-dot" />
       </div>
 
       {/* centre focus brackets + crosshair */}

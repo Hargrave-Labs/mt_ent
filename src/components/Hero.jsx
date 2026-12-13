@@ -11,6 +11,11 @@ const lightsOn = (instant = false) => {
     window.dispatchEvent(new CustomEvent('mt:hero-lit', { detail: { instant } }));
 };
 
+// How long the dark studio waits for the strip's photos (ms, after the 0.6s fade-up of the fixtures):
+// up to SOFT for the real photos, then it goes with the blurred previews; HARD whatever happens.
+const HOLD_SOFT = 2200;
+const HOLD_HARD = 3500;
+
 const NAV = [
     { href: '#portfolio', label: 'The Reel' },
     { href: '#services', label: 'Services' },
@@ -77,15 +82,27 @@ const Hero = () => {
 
                 tl.to('.studio-light', { opacity: 0.4, duration: 0.6, ease: "power2.inOut" });
 
-                // Softboxes wait in the dark until the strip's photos are loaded, so the flicker has
-                // frames to catch. ponytail: 1.8s cap so a slow network never strands the intro.
+                // Softboxes wait in the dark until the strip's photos are loaded, so the flicker has frames
+                // to catch. A slow connection gets HOLD_SOFT to finish; after that the lights go up on the
+                // blurred previews (the photos develop in as they land), and HOLD_HARD is the ceiling even
+                // if the shot list itself hasn't arrived. Meanwhile the Viewfinder's focus reticle hunts.
                 tl.call(() => {
                     if (window.__mtStripReady) return;
                     tl.pause();
                     const go = () => { releaseHold(); tl.play(); };
-                    const timer = setTimeout(go, 1800);
-                    releaseHold = () => { clearTimeout(timer); window.removeEventListener('mt:strip-ready', go); };
+                    const previews = () => window.__mtStripPlaceholders;
+                    const onPreviews = () => { if (softDone) go(); };
+                    let softDone = false;
+                    const soft = setTimeout(() => { softDone = true; if (previews()) go(); }, HOLD_SOFT);
+                    const hard = setTimeout(go, HOLD_HARD);
+                    releaseHold = () => {
+                        clearTimeout(soft);
+                        clearTimeout(hard);
+                        window.removeEventListener('mt:strip-ready', go);
+                        window.removeEventListener('mt:strip-placeholders', onPreviews);
+                    };
                     window.addEventListener('mt:strip-ready', go);
+                    window.addEventListener('mt:strip-placeholders', onPreviews);
                 });
 
                 // Realistic LED flicker
@@ -117,7 +134,7 @@ const Hero = () => {
 
                 // the Viewfinder lets the flicker catch the letters from here
                 tl.addLabel("flicker", "+=0.1")
-                    .call(() => window.dispatchEvent(new Event('mt:hero-dark')), null, "flicker")
+                    .call(() => { window.__mtHeroDark = true; window.dispatchEvent(new Event('mt:hero-dark')); }, null, "flicker")
                     .add(flickerTl, "flicker");
 
                 // The Reveal Wipe
@@ -163,6 +180,7 @@ const Hero = () => {
             releaseHold();
             ctx.revert();
             window.__mtHeroLit = false;
+            window.__mtHeroDark = false;
         };
     }, []);
 
