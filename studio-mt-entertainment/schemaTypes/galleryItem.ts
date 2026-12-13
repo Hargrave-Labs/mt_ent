@@ -28,6 +28,14 @@ export default defineType({
             validation: (Rule) => Rule.required(),
         }),
         defineField({
+            name: 'showInHero',
+            title: 'Show in homepage hero',
+            description: 'Adds this to the scrolling photo strip at the top of the homepage, in gallery order (up to 16). Portrait shots work best: the strip crops to 3:4. If nothing is ticked, the site picks automatically.',
+            type: 'boolean',
+            initialValue: false,
+            hidden: ({ document }) => document?.category === 'Event Media',
+        }),
+        defineField({
             name: 'eventAlbum',
             title: 'Event Album',
             description: 'Assign this item to a specific event album.',

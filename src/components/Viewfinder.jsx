@@ -12,40 +12,41 @@ gsap.registerPlugin(ScrollTrigger);
 // velocity bends and RGB-splits the frames; the hero pins so scrolling slides the strip first.
 // Milan's twist: his softboxes light it. Each LED flicker flashes the frames, the wipe floods them.
 
-// ponytail: Milan's Studio order, every 3rd shot so one shoot can't fill the strip.
-// A "featured" flag on galleryItem is the upgrade if he wants to hand-pick.
-const QUERY = `*[_type == "galleryItem" && category in ["Photography", "Cinematography", "Videography"] && defined(coalesce(image, videoThumbnail))] | order(orderRank asc)[0...60] {
+// Milan picks the strip in Studio: "Show in homepage hero" on a gallery item, in his gallery order.
+// Nothing ticked yet: every 3rd shot of his gallery order, so one shoot can't fill the strip.
+const SHOT = `{
   _id, category, title,
   "src": coalesce(image.asset->url, videoThumbnail.asset->url),
-  "file": coalesce(image.asset->originalFilename, videoThumbnail.asset->originalFilename),
   "dim": coalesce(image.asset->metadata.dimensions, videoThumbnail.asset->metadata.dimensions) { width, height }
+}`;
+const BASE = `_type == "galleryItem" && category in ["Photography", "Cinematography", "Videography"] && defined(coalesce(image, videoThumbnail))`;
+const QUERY = `{
+  "picked": *[${BASE} && showInHero == true] | order(orderRank asc)[0...16] ${SHOT},
+  "auto": *[${BASE}] | order(orderRank asc)[0...60] ${SHOT}
 }`;
 // started at import so the frames are usually loaded before the lights flicker
 const shots = client
   .fetch(QUERY)
-  .then((d) => d
-    .filter((x) => x.src && x.dim && x.dim.width / x.dim.height < 1.9) // cinemascope title cards crop badly to 3:4
-    .filter((_, i) => i % 3 === 0)
-    .slice(0, 16))
+  .then(({ picked, auto }) => (picked.length
+    ? picked.filter((x) => x.src)
+    : auto
+      .filter((x) => x.src && x.dim && x.dim.width / x.dim.height < 1.9) // cinemascope title cards crop badly to 3:4
+      .filter((_, i) => i % 3 === 0)
+      .slice(0, 16)))
   .catch((e) => { console.error('Viewfinder:', e); return []; });
 
 const thumb = (src) => `${src}?h=720&q=75&fit=max&auto=format&fm=jpg`;
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// Nel's .5x / 1x / 2x, in a cinematographer's focal lengths: wide barrel, flat, tele pinch.
-const LENSES = [
-  { id: '24', label: '24mm', variant: 1 },
-  { id: '50', label: '50mm', variant: 0 },
-  { id: '85', label: '85mm', variant: -1 },
-];
-
 // Calibration knobs. CURVE: how much taller frames sit at the screen edge when the strip is still
-// (0.16 = 16%; speed adds Nel's bend on top). DOF: side blur, as a mip bias at the edge (0 = all sharp).
+// (0.16 = 16%). DOF: side blur, as a mip bias at the edge (0 = all sharp). FULL: the lag (px) at which
+// speed reaches its strongest bend and colour split; a scroll flick gets about half, an idle glide a quarter.
 const CURVE = 0.16;
-const DOF = 2.5;
+const DOF = 1.2;
+const FULL = 250;
 
 const vert = /* glsl */ `
-uniform vec2 uScreen; uniform float uVelocity; uniform float uVariant; uniform float uPress; uniform float uCurve;
+uniform vec2 uScreen; uniform float uVelocity; uniform float uCurve;
 varying vec2 vUv; varying float vNx;
 void main() {
   vUv = uv;
@@ -53,12 +54,9 @@ void main() {
   vec4 wp = modelMatrix * vec4(p, 1.0);
   float nx = clamp(wp.x / (uScreen.x * 0.5), -1.4, 1.4);
   vNx = nx;
-  // resting curve, like a wraparound screen, then Nel's bend on top with speed
-  float k = uCurve + clamp(abs(uVelocity), 0.0, 70.0) / 70.0 * 0.6 + uPress * 0.22;
-  float d = nx * nx;
-  if (uVariant > 0.5) p.y *= 1.0 + k * d;               // 24mm: barrel
-  else if (uVariant < -0.5) p.y *= 1.0 - k * d * 0.85;  // 85mm: pinch
-  else p.y *= 1.0 - k * d * 0.2;
+  // resting curve, like a wraparound screen (a 24mm barrel), bending a little more with speed
+  float k = uCurve + clamp(abs(uVelocity) / ${FULL}.0, 0.0, 1.0) * 0.4;
+  p.y *= 1.0 + k * nx * nx;
   gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(p, 1.0);
 }`;
 
@@ -83,13 +81,13 @@ void main() {
   vec2 s = a < ia ? vec2(a / ia, 1.0) : vec2(1.0, ia / a);
   vec2 uv = (vUv - 0.5) * s + 0.5;
   float h = smoothstep(0.0, 1.0, uHover * 2.0 + vUv.y - 1.0 - vUv.x);
-  float v = clamp(uVelocity, -70.0, 70.0);
+  float e = clamp(uVelocity / ${FULL}.0, -1.0, 1.0);
   float dist = abs(vNx);
-  vec2 off = vec2(dist * v * 0.0011 + h * 0.006, 0.0);
+  vec2 off = vec2(dist * e * 0.01, 0.0); // colour split: a hint at the edges, only while moving
   // sharp in the focus brackets, softening toward the sides; hovering a side frame pulls it into focus
   float b = smoothstep(0.18, 0.95, dist) * uDof * (1.0 - uHover);
   vec3 c = vec3(tap(uv + off, b).r, tap(uv, b).g, tap(uv - off, b).b);
-  c += abs(v) / 900.0;
+  c += abs(e) * 0.03;
   c = mix(c, c * 1.22, h * 0.7);
 
   // the studio: each softbox lights its own side through the centre, the wipe floods everything
@@ -104,11 +102,6 @@ export default function Viewfinder({ onCreate }) {
   const root = useRef(null);
   const canvas = useRef(null);
   const list = useRef(null);
-  const code = useRef(null);
-  const focus = useRef(null);
-  const kind = useRef(null);
-  const lensRef = useRef({ variant: 1, kick: () => {} });
-  const [lens, setLens] = useState(0);
   const [items, setItems] = useState([]);
 
   useEffect(() => {
@@ -117,17 +110,11 @@ export default function Viewfinder({ onCreate }) {
     return () => { live = false; };
   }, []);
 
-  // ---- frame, pin, timecode, intro (no data needed) ----
+  // ---- frame, pin, intro (no data needed) ----
   useEffect(() => {
     const el = root.current;
     const host = el.closest('.hero-section');
     const still = reduced();
-    const start = performance.now();
-    const tc = () => {
-      const t = (performance.now() - start) / 1000;
-      code.current.textContent = `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}:${String(Math.floor((t % 1) * 30)).padStart(2, '0')}`;
-    };
-    gsap.ticker.add(tc);
 
     const ctx = gsap.context(() => {
       // scrolling first slides the strip, then releases the page. Created at mount, before the reel's
@@ -164,7 +151,6 @@ export default function Viewfinder({ onCreate }) {
     }
 
     return () => {
-      gsap.ticker.remove(tc);
       removeEventListener('mt:hero-lit', onLit);
       ctx.revert();
     };
@@ -173,7 +159,7 @@ export default function Viewfinder({ onCreate }) {
   // ---- the strip ----
   useEffect(() => {
     if (!items.length) return;
-    const el = root.current, ul = list.current, focusEl = focus.current, kindEl = kind.current;
+    const el = root.current, ul = list.current;
     const host = el.closest('.hero-section');
     const lis = Array.from(ul.children);
     const still = reduced();
@@ -182,7 +168,7 @@ export default function Viewfinder({ onCreate }) {
     const beamL = host.querySelector('.studio-light.left .light-beam');
     const beamR = host.querySelector('.studio-light.right .light-beam');
     const studio = document.querySelector('.light-theme-bg');
-    const s = { target: 0, pos: 0, vel: 0, drag: false, lastX: 0, half: 0, scroll: scrollY, visible: true, rolling: false, lastInput: 0, lastStep: 0, locked: '' };
+    const s = { target: 0, pos: 0, vel: 0, drag: false, lastX: 0, half: 0, scroll: scrollY, visible: true, rolling: false, lastInput: 0, lastStep: 0, locked: '', glide: null };
     const measure = () => { s.half = ul.scrollWidth / 2; };
     measure();
 
@@ -217,7 +203,7 @@ export default function Viewfinder({ onCreate }) {
             vertexShader: vert, fragmentShader: frag, transparent: true,
             uniforms: {
               uTex: { value: null }, uSize: { value: new THREE.Vector2(1, 1) }, uImg: { value: new THREE.Vector2(3, 4) },
-              uScreen: { value: new THREE.Vector2(1, 1) }, uVelocity: { value: 0 }, uVariant: { value: 1 }, uPress: { value: 0 },
+              uScreen: { value: new THREE.Vector2(1, 1) }, uVelocity: { value: 0 },
               uHover: { value: 0 }, uLoaded: { value: 0 }, uBeamL: { value: 0 }, uBeamR: { value: 0 }, uFlood: { value: 0 },
               uCurve: { value: CURVE }, uDof: { value: DOF },
             },
@@ -285,12 +271,6 @@ export default function Viewfinder({ onCreate }) {
     const io = new IntersectionObserver(([e]) => { s.visible = e.isIntersecting; });
     io.observe(host);
 
-    lensRef.current.kick = () => {
-      if (still || !gl) return;
-      s.target += s.half * 0.18;
-      gl.meshes.forEach(({ mat }) => gsap.fromTo(mat.uniforms.uPress, { value: 1 }, { value: 0, duration: 1.4, ease: 'power3.out' }));
-    };
-
     // the film starts rolling when the studio floods
     const roll = () => {
       if (s.rolling) return;
@@ -304,21 +284,19 @@ export default function Viewfinder({ onCreate }) {
 
     // Without WebGL the <img>s show, so give them the same lens per card: CSS scaleY for the curve and a
     // blur filter for the focus falloff. ponytail: blur is stepped so it only repaints when a card changes step.
-    const bend = () => { const v = lensRef.current.variant; return v > 0.5 ? 1 : v < -0.5 ? -0.85 : -0.2; };
     const cssLens = (cx) => {
-      const k = CURVE + (Math.min(Math.abs(s.vel), 70) / 70) * 0.6;
+      const k = CURVE + Math.min(Math.abs(s.vel) / FULL, 1) * 0.4;
       for (const li of lis) {
         const r = li.getBoundingClientRect();
         if (r.right < -200 || r.left > innerWidth + 200) continue;
         const nx = Math.max(-1.4, Math.min(1.4, (r.left + r.width / 2 - cx) / cx));
-        li.style.transform = `scaleY(${1 + k * nx * nx * bend()})`;
+        li.style.transform = `scaleY(${1 + k * nx * nx})`;
         const t = Math.min(Math.max((Math.abs(nx) - 0.18) / 0.77, 0), 1);
         const blur = li.matches(':hover') ? 0 : Math.round(t * t * (3 - 2 * t) * 4) * DOF * 0.5;
         if (li.dataset.blur !== String(blur)) { li.style.filter = blur ? `blur(${blur}px)` : ''; li.dataset.blur = blur; }
       }
     };
 
-    let lastLabel = '';
     const tick = () => {
       const dy = scrollY - s.scroll;
       s.scroll = scrollY;
@@ -326,11 +304,20 @@ export default function Viewfinder({ onCreate }) {
       const now = performance.now();
       if (!still) {
         if (dy) { s.target += dy * 1.3; s.lastInput = now; }
-        // idle: step to the next shot, like the camera finding focus
-        if (s.rolling && !s.drag && now - s.lastInput > 2600 && now - s.lastStep > 2600) {
-          s.target += lis[1].offsetLeft - lis[0].offsetLeft;
+        // idle: glide to the next shot. Tweening the target (not jumping it) eases the start as well as
+        // the stop; it adds the change each frame, so the loop wrap and any input still compose with it.
+        if (s.rolling && !s.drag && !s.glide && now - s.lastInput > 2600 && now - s.lastStep > 2000) {
+          const step = lis[1].offsetLeft - lis[0].offsetLeft;
+          const g = { p: 0 };
+          let done = 0;
           s.lastStep = now;
+          s.glide = gsap.to(g, {
+            p: 1, duration: 1.5, ease: 'power2.inOut',
+            onUpdate: () => { s.target += (g.p - done) * step; done = g.p; },
+            onComplete: () => { s.glide = null; s.lastStep = performance.now(); },
+          });
         }
+        if (s.glide && s.lastInput > s.lastStep) { s.glide.kill(); s.glide = null; } // the visitor took over
       }
       s.pos += (s.target - s.pos) * 0.075;
       s.vel = s.target - s.pos;
@@ -340,7 +327,7 @@ export default function Viewfinder({ onCreate }) {
       }
       ul.style.transform = `translate3d(${-s.pos}px,0,0)`;
 
-      // nearest card to centre: magnetic pull when idle + focus label
+      // nearest card to centre: magnetic pull when idle
       const cx = innerWidth / 2;
       let best = null, bestOff = Infinity;
       for (const li of lis) {
@@ -348,14 +335,12 @@ export default function Viewfinder({ onCreate }) {
         const off = r.left + r.width / 2 - cx;
         if (Math.abs(off) < Math.abs(bestOff)) { bestOff = off; best = li; }
       }
-      if (!s.drag && Math.abs(s.vel) < 3 && Math.abs(bestOff) > 1) s.target += bestOff * 0.05;
-      const label = best?.dataset.label ?? '';
-      if (label !== lastLabel) { focusEl.textContent = label; kindEl.textContent = best.dataset.kind; lastLabel = label; }
-      // focus confirm: brackets pulse once when a shot settles in the centre
+      if (!s.drag && !s.glide && Math.abs(s.vel) < 3 && Math.abs(bestOff) > 1) s.target += bestOff * 0.05;
+      // focus confirm: the brackets breathe once when a shot settles in the centre
       const key = best?.dataset.key ?? '';
       if (Math.abs(s.vel) < 0.4 && Math.abs(bestOff) < 2 && key !== s.locked) {
         s.locked = key;
-        if (brackets && s.rolling) gsap.fromTo(brackets, { scale: 1.07 }, { scale: 1, duration: 0.6, ease: 'back.out(3)' });
+        if (brackets && s.rolling) gsap.fromTo(brackets, { scale: 1 }, { scale: 1.025, duration: 0.5, ease: 'sine.inOut', yoyo: true, repeat: 1 });
       }
       if (Math.abs(s.vel) > 6) s.locked = '';
 
@@ -375,7 +360,6 @@ export default function Viewfinder({ onCreate }) {
         const u = mat.uniforms;
         u.uSize.value.set(r.width, r.height);
         u.uVelocity.value += (s.vel - u.uVelocity.value) * 0.2;
-        u.uVariant.value = lensRef.current.variant;
         u.uBeamL.value = bl;
         u.uBeamR.value = br;
         u.uFlood.value = fl;
@@ -388,6 +372,7 @@ export default function Viewfinder({ onCreate }) {
       dead = true;
       window.__mtStripReady = false;
       gsap.ticker.remove(tick);
+      s.glide?.kill();
       io.disconnect();
       removeEventListener('resize', resize);
       removeEventListener('pointermove', move);
@@ -409,12 +394,6 @@ export default function Viewfinder({ onCreate }) {
     };
   }, [items]);
 
-  const pickLens = (i) => {
-    setLens(i);
-    lensRef.current.variant = LENSES[i].variant;
-    lensRef.current.kick();
-  };
-
   const doubled = [...items, ...items];
 
   return (
@@ -428,19 +407,13 @@ export default function Viewfinder({ onCreate }) {
         <span data-letter className="vf-letter vf-letter--r">T</span>
       </div>
 
-      <div className="vf-chip-row">
-        <div data-chrome className="vf-chip"><span className="rec-dot" /> <span ref={code}>00:00:00</span></div>
-      </div>
-
       <div className="vf-strip" role="region" aria-roledescription="carousel" aria-label="Recent work">
         <ul ref={list} className="vf-track">
           {doubled.map((it, i) => {
             const copy = i >= items.length;
-            // films have titles; stills have none, so show the camera's own frame name (DSC07191)
-            const label = it.title?.trim() || it.file?.replace(/\.[^.]+$/, '') || it.category;
             return (
-              <li key={`${it._id}-${i}`} data-src={thumb(it.src)} data-label={label} data-kind={it.category} data-key={it._id} aria-hidden={copy || undefined}>
-                <Link to={`/works/${it.category.toLowerCase()}`} draggable={false} tabIndex={copy ? -1 : 0} aria-label={`${it.category}: ${label}`}>
+              <li key={`${it._id}-${i}`} data-src={thumb(it.src)} data-key={it._id} aria-hidden={copy || undefined}>
+                <Link to={`/works/${it.category.toLowerCase()}`} draggable={false} tabIndex={copy ? -1 : 0} aria-label={it.title?.trim() ? `${it.category}: ${it.title.trim()}` : it.category}>
                   <img src={thumb(it.src)} alt="" crossOrigin="anonymous" draggable={false} loading={i < 10 ? 'eager' : 'lazy'} />
                 </Link>
               </li>
@@ -457,21 +430,10 @@ export default function Viewfinder({ onCreate }) {
           <span className="vf-cross vf-cross--h" />
         </div>
       </div>
-      <p data-chrome className="vf-caption">
-        <span ref={kind} className="vf-caption-k" /> <span ref={focus} className="vf-caption-v" aria-live="off" />
-      </p>
-
-      {/* bottom row: what Milan does, lenses, the way in */}
+      {/* bottom row: what Milan does, the way in */}
       <div className="vf-bottom">
         <p data-chrome className="vf-promise">Cinematography, photography and event films, shot across Melbourne.</p>
         <div data-chrome className="vf-actions">
-          <div className="vf-lens" role="radiogroup" aria-label="Lens">
-            {LENSES.map((l, i) => (
-              <button key={l.id} type="button" role="radio" aria-checked={lens === i} aria-label={l.label} onClick={() => pickLens(i)}>
-                {l.id}<span className="vf-mm">mm</span>
-              </button>
-            ))}
-          </div>
           <MagneticButton className="cta-secondary vf-cta" onClick={onCreate}>
             <span className="btn-text">Let's create</span>
           </MagneticButton>

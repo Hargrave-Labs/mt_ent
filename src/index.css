@@ -410,40 +410,6 @@ html.hash-jump-pending .reveal-footer {
 .vf-letter--l { left: 2.2%; }
 .vf-letter--r { right: 2.2%; }
 
-.vf-chip-row {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: calc(var(--c) - var(--s) * 0.575 - 47px);
-  display: flex;
-  justify-content: center;
-}
-
-.vf-chip {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.4rem 0.75rem;
-  background: var(--text-dark);
-  color: var(--bg-light);
-  font-size: 0.75rem;
-  font-weight: 500;
-  letter-spacing: 0.06em;
-  font-variant-numeric: tabular-nums;
-}
-
-.rec-dot {
-  width: 0.55em;
-  height: 0.55em;
-  border-radius: 50%;
-  background: #d4382c;
-  animation: rec 1.6s steps(1) infinite;
-}
-
-@keyframes rec {
-  50% { opacity: 0.15; }
-}
-
 .vf-strip {
   position: absolute;
   left: 0;
@@ -533,18 +499,6 @@ html.hash-jump-pending .reveal-footer {
 .vf-cross--v { width: 1px; height: 24px; }
 .vf-cross--h { width: 24px; height: 1px; }
 
-.vf-caption {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: calc(var(--c) + var(--s) * 0.575 + 6px);
-  text-align: center;
-  font-size: 0.85rem;
-}
-
-.vf-caption-k { color: var(--text-gray); }
-.vf-caption-v { font-weight: 600; }
-
 .vf-bottom {
   position: absolute;
   left: calc(var(--g) + var(--b));
@@ -572,43 +526,13 @@ html.hash-jump-pending .reveal-footer {
   pointer-events: auto;
 }
 
-.vf-lens {
-  display: flex;
-  gap: 3px;
-  padding: 3px;
-  background: var(--text-dark);
-}
-
-.vf-lens button {
-  height: 2.5rem;
-  padding: 0 0.85rem;
-  border: 0;
-  background: transparent;
-  color: var(--bg-light);
-  font: inherit;
-  font-size: 0.72rem;
-  font-weight: 500;
-  letter-spacing: 0.06em;
-  transition: background-color 0.3s, color 0.3s;
-}
-
-.vf-lens button:hover {
-  background: rgba(255, 255, 255, 0.14);
-}
-
-.vf-lens button[aria-checked='true'] {
-  background: var(--bg-light);
-  color: var(--text-dark);
-}
-
-.vf-lens button:focus-visible,
 .vf-cta:focus-visible {
   outline: 2px solid var(--text-dark);
   outline-offset: 3px;
 }
 
 .vf-cta {
-  height: calc(2.5rem + 6px);
+  height: 2.9rem;
   padding: 0 2.2rem;
   border-color: var(--text-dark);
   background: var(--bg-light);
@@ -637,16 +561,11 @@ html.hash-jump-pending .reveal-footer {
 
   .vf-promise { font-size: 0.92rem; }
   .vf-actions { flex-wrap: nowrap; gap: 0.5rem; }
-  .vf-lens button { padding: 0 0.55rem; }
   .vf-cta { padding: 0 1rem; white-space: nowrap; }
 }
 
-@media (max-width: 380px) {
-  .vf-mm { display: none; }
-}
-
 /* short phones (in-app browsers, Safari with toolbars): Nel's formula, lift the strip and size it
-   from the height that's left so the caption clears the bottom row */
+   from the height that's left so it clears the bottom row */
 @media (max-width: 767px) and (max-height: 799px) {
   .vf {
     --s: clamp(120px, min(32vh, calc(100svh - 470px)), 400px);
