@@ -817,19 +817,6 @@ html.menu-open body {
   transform-origin: left center;
 }
 
-.mm-foot {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  font-size: 0.58rem;
-  font-weight: 500;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.5);
-}
-
 @media (prefers-reduced-motion: reduce) {
   .menu-icon.is-open i { animation-duration: 0.01s; animation-delay: 0s; }
 }

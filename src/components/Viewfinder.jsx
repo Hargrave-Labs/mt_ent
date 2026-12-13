@@ -38,6 +38,9 @@ const shots = client
 const thumb = (src) => `${src}?h=720&q=75&fit=max&auto=format&fm=jpg`;
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const canHover = () => matchMedia('(hover: hover)').matches; // touch screens: no sticky hover focus
+// Touch screens scroll the page normally: no pin, and a vertical swipe never moves the strip. Only a
+// sideways swipe or the idle glide does. Mouse and trackpad keep the scroll-driven strip.
+const touchOnly = () => matchMedia('(hover: none) and (pointer: coarse)').matches;
 
 // Calibration knobs. CURVE: how much taller frames sit at the screen edge when the strip is still
 // (0.16 = 16%). DOF: side blur, as a mip bias at the edge (0 = all sharp). FULL: the lag (px) at which
@@ -120,7 +123,7 @@ export default function Viewfinder({ onCreate }) {
     const ctx = gsap.context(() => {
       // scrolling first slides the strip, then releases the page. Created at mount, before the reel's
       // pin, and refreshed first, so everything below measures with the extra 70%.
-      ScrollTrigger.create({ trigger: host, start: 'top top', end: '+=70%', pin: true, anticipatePin: 1, refreshPriority: 1 });
+      if (!touchOnly()) ScrollTrigger.create({ trigger: host, start: 'top top', end: '+=70%', pin: true, anticipatePin: 1, refreshPriority: 1 });
     }, el);
 
     const letters = el.querySelectorAll('[data-letter]');
@@ -164,6 +167,7 @@ export default function Viewfinder({ onCreate }) {
     const host = el.closest('.hero-section');
     const lis = Array.from(ul.children);
     const still = reduced();
+    const scrollDrives = !touchOnly();
     const brackets = el.querySelector('[data-focus]');
     // light comes from the real fixtures: whatever Hero's intro does to them, the frames follow
     const beamL = host.querySelector('.studio-light.left .light-beam');
@@ -267,9 +271,23 @@ export default function Viewfinder({ onCreate }) {
     ScrollTrigger.addEventListener('refresh', resize);
 
     // ---- input: drag, horizontal wheel, page scroll, idle step ----
-    let downX = 0;
-    const down = (e) => { s.drag = true; s.lastX = downX = e.clientX; s.lastInput = performance.now(); el.classList.add('is-grabbing'); };
-    const move = (e) => { if (!s.drag) return; s.target -= (e.clientX - s.lastX) * 1.15; s.lastX = e.clientX; s.lastInput = performance.now(); };
+    let downX = 0, downY = 0, swiping = false;
+    const down = (e) => {
+      s.drag = true; s.lastX = downX = e.clientX; downY = e.clientY;
+      swiping = e.pointerType !== 'touch'; // a finger has to show it's going sideways first
+      if (swiping) s.lastInput = performance.now();
+      el.classList.add('is-grabbing');
+    };
+    const move = (e) => {
+      if (!s.drag) return;
+      if (!swiping) {
+        const dx = Math.abs(e.clientX - downX), dy = Math.abs(e.clientY - downY);
+        if (dx < 8 || dx < dy) return; // still could be a page scroll (the browser cancels it if so)
+        swiping = true;
+        s.lastX = e.clientX;
+      }
+      s.target -= (e.clientX - s.lastX) * 1.15; s.lastX = e.clientX; s.lastInput = performance.now();
+    };
     const up = () => { s.drag = false; el.classList.remove('is-grabbing'); };
     const wheel = (e) => { if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) { s.target += e.deltaX; s.lastInput = performance.now(); e.preventDefault(); } };
     const clk = (e) => { if (Math.abs(e.clientX - downX) > 6) e.preventDefault(); }; // no click after a drag
@@ -325,7 +343,7 @@ export default function Viewfinder({ onCreate }) {
       if (!s.visible) return;
       const now = performance.now();
       if (!still) {
-        if (dy) { s.target += dy * 1.3; s.lastInput = now; }
+        if (dy && scrollDrives) { s.target += dy * 1.3; s.lastInput = now; }
         // idle: glide to the next shot. Tweening the target (not jumping it) eases the start as well as
         // the stop; it adds the change each frame, so the loop wrap and any input still compose with it.
         if (s.rolling && !s.drag && !s.glide && now - s.lastInput > 2600 && now - s.lastStep > 2000) {

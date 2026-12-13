@@ -149,10 +149,6 @@ export default function MobileMenu({ links, onNavigate }) {
                                 </ul>
                             </nav>
 
-                            <Motion.div className="mm-foot" variants={v(fade)}>
-                                <span>Cinematography · Photography · Event films</span>
-                                <span>Melbourne</span>
-                            </Motion.div>
                         </Motion.div>
                     )}
                 </AnimatePresence>,
